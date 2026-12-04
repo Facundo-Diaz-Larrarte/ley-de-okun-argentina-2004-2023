@@ -58,6 +58,13 @@ bg_calendar <- function(mod, t_idx, order = 1L) {
 }
 
 target_models <- c("M1", "M2a", "M2b", "M2b_desest", "M3")
+white_formulas <- list(
+  M1 = ~ g_pib + I(g_pib^2),
+  M2a = ~ g_pib + I(g_pib^2) + trim_f,
+  M2b = ~ g_pib + I(g_pib^2) + trim_f + d_covid,
+  M2b_desest = ~ g_pib_desest + I(g_pib_desest^2) + trim_f + d_covid,
+  M3 = ~ g_pos_desest + I(g_pos_desest^2) + g_neg_desest + I(g_neg_desest^2) + trim_f + d_covid
+)
 diag_rows <- list()
 
 for (nm in target_models) {
@@ -69,6 +76,7 @@ for (nm in target_models) {
   bg1 <- bg_calendar(mod, df_obs$t_idx, order = 1L)
   bg4 <- bg_calendar(mod, df_obs$t_idx, order = 4L)
   bp <- bptest(mod)
+  wt <- bptest(mod, varformula = white_formulas[[nm]], data = df_obs)
   jb <- jarque.bera.test(e)
   sw <- shapiro.test(e)
   rst <- resettest(mod, power = 2:3, type = "fitted")
@@ -93,6 +101,7 @@ for (nm in target_models) {
     bg4_lm_full = bg4$lm_full, bg4_p_full = bg4$p_full,
     bg4_n_strict = bg4$n_strict, bg4_lm_strict = bg4$lm_strict, bg4_p_strict = bg4$p_strict,
     bp_stat = unname(bp$statistic), bp_p = unname(bp$p.value),
+    white_stat = unname(wt$statistic), white_p = unname(wt$p.value),
     jb_stat = unname(jb$statistic), jb_p = unname(jb$p.value),
     sw_stat = unname(sw$statistic), sw_p = unname(sw$p.value),
     reset_f = unname(rst$statistic), reset_p = unname(rst$p.value),

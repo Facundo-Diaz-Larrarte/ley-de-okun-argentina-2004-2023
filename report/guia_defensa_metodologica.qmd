@@ -1,8 +1,7 @@
 ---
-title: "Dossier Metodológico y Guía de Defensa Integral (de la A a la Z)"
-subtitle: "Evaluación empírica de la Ley de Okun en Argentina (2004–2023) · TIA II (211) — UNRC"
-author:
-  - name: "Equipo autor: Facundo Díaz Larrarte, Alexis Eandi, Tomás Reinoso"
+title: "La idea detrás del trabajo: cómo lo hicimos, paso a paso"
+subtitle: "Evaluación empírica de la Ley de Okun en Argentina (2004-2023) · TIA II (211) - UNRC"
+author: "Facundo Díaz Larrarte, Alexis Eandi, Tomás Reinoso"
 date: "2026-12-04"
 lang: es
 bibliography: references.bib
@@ -11,26 +10,21 @@ format:
   pdf:
     documentclass: article
     pdf-engine: pdflatex
-    number-sections: true
-    toc: true
-    toc-depth: 2
-    fontsize: 10.5pt
+    number-sections: false
+    toc: false
+    fontsize: 11pt
     geometry:
-      - top=2.0cm
-      - bottom=2.0cm
-      - left=2.0cm
-      - right=2.0cm
-    fig-pos: "H"
-    tbl-pos: "H"
+      - top=2.3cm
+      - bottom=2.3cm
+      - left=2.3cm
+      - right=2.3cm
     include-in-header:
       text: |
-        \usepackage{booktabs}
-        \usepackage{float}
-        \setlength{\parskip}{4pt}
+        \setlength{\parskip}{5pt}
         \setlength{\parindent}{0pt}
   gfm:
-    toc: true
-    number-sections: true
+    toc: false
+    number-sections: false
 execute:
   echo: false
   warning: false
@@ -40,293 +34,167 @@ execute:
 ```{r setup-guia}
 #| include: false
 library(dplyr)
-library(knitr)
-library(kableExtra)
 
 res <- readRDS("../outputs/models/results_summary.rds")
-cmp_ev <- read.csv("../outputs/tables/comparacion_r_vs_eviews.csv", stringsAsFactors = FALSE)
-man <- read.csv("../data/metadata/sources_manifest.csv", stringsAsFactors = FALSE)
 
-desc <- res$descriptivos
-stat <- res$estacionariedad
 mods <- res$modelos_principales
 asym <- res$asimetria
-diag <- res$diagnosticos
 rob  <- res$robustez
 flei <- res$replicacion_fleisman
-chow <- res$chow
-m4   <- res$modelo_dinamico_m4
 ovlp <- res$eph_overlap
 
 get_coef <- function(m, term) mods %>% filter(modelo == m, termino == term)
 fmt <- function(x, d = 3) formatC(x, digits = d, format = "f", decimal.mark = ",")
-fmtp <- function(p) ifelse(p < 0.001, "< 0,001", fmt(p, 3))
 
-m1_g   <- get_coef("M1", "g_pib")
-m2a_g  <- get_coef("M2a", "g_pib")
-m2b_g  <- get_coef("M2b", "g_pib")
-m2b_c  <- get_coef("M2b", "d_covid")
 m2bd_g <- get_coef("M2b_desest", "g_pib_desest")
-m2bd_c <- get_coef("M2b_desest", "d_covid")
 m3_pos <- get_coef("M3", "g_pos_desest")
 m3_neg <- get_coef("M3", "g_neg_desest")
 m3_w   <- asym %>% filter(modelo == "M3 (PIB desest.)")
-m4_d   <- m4 %>% filter(modelo == "M4_desest (PIB desest.)")
 
-render_tbl <- function(df, caption_txt, col_names = NULL, widths = NULL, font_sz = 8) {
-  is_tex <- knitr::is_latex_output()
-  if (is.null(col_names)) col_names <- names(df)
-  if (is_tex) {
-    tb <- kable(df, format = "latex", booktabs = TRUE, caption = caption_txt, col.names = col_names) %>%
-      kable_styling(latex_options = c("hold_position"), font_size = font_sz)
-    if (!is.null(widths)) {
-      for (i in seq_along(widths)) {
-        tb <- tb %>% column_spec(i, width = widths[i])
-      }
-    } else {
-      tb <- tb %>% kable_styling(latex_options = c("scale_down", "hold_position"), font_size = font_sz)
-    }
-    tb
-  } else {
-    kable(df, format = "pipe", col.names = col_names, caption = caption_txt)
-  }
-}
+s1c <- rob %>% filter(grepl("^S1c:", especificacion))
+s3b <- rob %>% filter(grepl("^S3b:", especificacion))
+rep_fl <- flei %>% filter(grepl("Replica", especificacion))
+ovlp_max <- max(ovlp$diff_abs)
+
+diag_m2bd <- res$diagnosticos %>% filter(modelo == "M2b_desest")
+diag_m2b  <- res$diagnosticos %>% filter(modelo == "M2b")
+m2bd_c  <- get_coef("M2b_desest", "(Intercept)")
+m2bd_t2 <- get_coef("M2b_desest", "trim_fT2")
+m2bd_t3 <- get_coef("M2b_desest", "trim_fT3")
+m2bd_t4 <- get_coef("M2b_desest", "trim_fT4")
+m2bd_covid <- get_coef("M2b_desest", "d_covid")
+chow <- res$chow
+m4_d <- res$modelo_dinamico_m4 %>% filter(modelo == "M4_desest (PIB desest.)")
 ```
 
-> **Propósito de este documento:** reunir en un único texto explicativo el *qué*, el *cómo* y, sobre todo, el **porqué** de cada decisión tomada en la investigación —desde la reformulación del borrador de 2024 hasta la verificación cruzada entre **R** y **EViews 12**— para defender la ponencia con solvencia ante la cátedra de Econometría y Macroeconomía.
+Este texto resume en lenguaje directo qué quisimos hacer en el trabajo, cómo fuimos armando cada parte, qué herramientas usamos, por qué elegimos esa bibliografía y qué encontramos al final.
 
-# Mapa general del proyecto (de la A a la Z) y síntesis ejecutiva
+## Qué quisimos hacer (la idea)
 
-Todo el flujo de trabajo responde a una cadena lógica cerrada y 100% trazable:
+La idea central fue probar si en Argentina, entre 2004 y 2023, se cumple la llamada Ley de Okun: ver si cuando la economía crece de un trimestre al otro, la tasa de desempleo urbano baja, y medir cuánto baja. También quisimos chequear una segunda pregunta: si el desempleo reacciona igual cuando la economía cae que cuando crece.
 
-1. **A — Punto de partida y auditoría previa:** Se revisó el borrador de noviembre de 2024 (con 18 comentarios docentes de revisión) y `tia 2.pdf`. Se detectó que el VAR previo mezclaba muestras incompatibles ($N=23$ y $N=76$) y carecía de base/código reproducible; conforme al programa de TIA II (211), se reorientó el estudio hacia un diseño parsimonioso en Mínimos Cuadrados Ordinarios (MCO) en primeras diferencias trimestrales.
-2. **B — Pregunta, hipótesis y teoría:** Se fijaron dos preguntas (existencia/magnitud de asociación inversa y posible asimetría cíclica), con hipótesis preespecificadas antes de estimar, ancladas en @okun1962 y en la descomposición de demanda y oferta de trabajo [@porrasarena2023_handbook].
-3. **C — Auditoría bibliográfica primaria:** Se leyeron íntegramente las fuentes primarias (priorizando a @fleisman2025 y @magarinos2018, junto a @zanin2021, @gulli_sf, @fernandez_simes_sf, @ball2017, @knotek2007 y @porrasarena2023_ilr), y se descartó un PDF secundario sin autoría generado por IA por contener errores conceptuales y citas cruzadas falsas.
-4. **D — Adquisición y auditoría de datos oficiales:** Se descargaron series oficiales del INDEC de PIB real base 2004 (original y desestacionalizado) y tasa de desocupación EPH Continua (`2004T1–2023T4`, 80 niveles). Se validó el empalme de la serie histórica contra `Cuadro 1.8` del INDEC (discrepancia máxima `r fmt(max(ovlp$diff_abs), 4)` p.p.) y se fijó **antes de estimar** la muestra observada sin imputación ($N=76$ diferencias válidas).
-5. **E — Estacionariedad y modelado:** Se evaluaron raíces unitarias (ADF y KPSS) respetando segmentos contiguos; se estimaron `M1`, `M2a`, `M2b`, $\text{M2b}_{\text{desest}}$, `M3` (asimetría) y `M4` (dinámica) sobre muestra común ($N=76$), con errores `HC1` y una matriz **HAC Newey–West calendarizada ($L=4$)**.
-6. **F — Diagnósticos, robustez y contraste R vs. EViews 12:** El modelo principal seleccionado ($\text{M2b}_{\text{desest}}$) estima $\hat{\beta} = `r fmt(m2bd_g$estimacion, 3)`$ ($\text{EE}_{\text{HAC}} = `r fmt(m2bd_g$se_hac, 3)`$, $p `r fmtp(m2bd_g$p_hac)`$, $R^2_{\text{aj}} = `r fmt(m2bd_g$r2_adj, 3)`$), supera todos los contrastes diagnósticos, replica exactamente a @fleisman2025 (`-0,1066` vs. `-0,107`), no halla asimetría ($p_{\text{Wald}} = `r fmt(m3_w$p_hac, 3)`$) ni quiebre en `2016T3` ($p = `r fmt(chow$p_hac, 3)`$), y coincide hasta el sexto decimal entre R y EViews 12.
+El trabajo venía de un borrador de 2024 que intentaba usar un modelo VAR y tenía 18 observaciones de corrección de la cátedra. Al revisarlo vimos que mezclaba períodos distintos, faltaban archivos para reproducir los números y el propio programa de TIA II (211) no pide un VAR. Por eso decidimos empezar de cero con un diseño más simple, transparente y fácil de defender.
 
-# Origen del trabajo y por qué se reformuló el borrador de 2024
+## Cómo lo hicimos, paso a paso
 
-El trabajo de integración había sido iniciado en 2024 en *Taller de Integración y Alfabetización Académica II (211)* (UNRC, Licenciatura en Economía Plan 2021). Al auditar los archivos originales (`DIAZ_LARRARTE...pdf` y `tia 2.pdf`), aparecieron cinco razones técnicas que obligaban a reconstruir el análisis desde cero en lugar de "parchar" el borrador viejo:
+1. **Ordenamos el punto de partida.** Leímos el borrador de 2024, los comentarios de la docente y el programa de la materia. Con eso definimos responder las dos preguntas mediante regresiones lineales directas en lugar de reconstruir un VAR incompleto.
+2. **Limpiamos la bibliografía.** Revisamos los textos originales uno por uno. En ese chequeo detectamos un PDF anónimo armado con inteligencia artificial que mezclaba fórmulas y citas cruzadas falsas, así que lo dejamos afuera y nos quedamos solo con trabajos reales y verificables.
+3. **Descargamos y chequeamos los datos oficiales.** Bajamos del INDEC y de Datos Abiertos las series trimestrales de 2004 a 2023 (80 trimestres): el PIB real (original y desestacionalizado) y la tasa de desocupación urbana de la EPH Continua. Como la serie histórica venía en otro portal, la cruzamos contra el cuadro oficial publicado por el INDEC entre 2016 y 2023 y comprobamos que coincidían casi al centésimo (la diferencia máxima fue de `r fmt(ovlp_max, 2)` puntos porcentuales, por redondeo).
+4. **Respetamos el hueco de la EPH sin inventar datos.** Entre fines de 2015 y principios de 2016 faltan dos trimestres (2015T4 y 2016T1) por la emergencia estadística. En lugar de rellenarlos con promedios inventados en la base principal, dejamos ese espacio vacío y evitamos restar trimestres que no fueran seguidos. Así nos quedaron 76 cambios trimestrales reales.
+5. **Armamos los modelos de menor a mayor complejidad.** Empezamos con una regresión simple sin controles, que daba casi plana porque el PIB original sube y baja fuerte según la época del año. Luego agregamos controles por trimestre, después aislamos el golpe excepcional de la cuarentena en el segundo trimestre de 2020 y finalmente usamos el PIB desestacionalizado para ver el movimiento económico real limpio de estacionalidad. Con ese modelo también probamos si había asimetría entre subas y bajas del PIB, y si hacía falta sumar trimestres anteriores.
+6. **Verificamos que el resultado se sostenga.** Volvimos a correr el modelo sacando la pandemia, probando solo el tramo limpio de 2016 a 2023, replicando el ejercicio exacto de @fleisman2025 y repitiendo todas las cuentas en EViews 12 para asegurarnos de que R y EViews dieran los mismos números.
 
-1. **Incompatibilidad muestral en `tia 2.pdf`:** La página 2 mostraba un test de normalidad Jarque–Bera sobre `2018Q2–2023Q4` ($N=23$) tras introducir una variable `ficticia1` no documentada; la página 3 mostraba tests LM y de heterocedasticidad sobre `2004Q1–2024Q2` ($N=76$); y la página 1 mostraba correlogramas simples de variables brutas en lugar de residuos del modelo. No existía el archivo `.wf1` ni las transformaciones utilizadas, por lo que los resultados eran irreproducibles.
-2. **Falacia estadística del no rechazo:** El texto de `tia 2.pdf` (pp. 2–4) afirmaba que obtener $p > 0{,}05$ en Jarque–Bera o White "demostraba" normalidad y "eficiencia garantizada". En Econometría, **no rechazar $H_0$ nunca prueba que $H_0$ sea verdadera**: solo indica ausencia de evidencia suficiente en contra dada la potencia de la muestra.
-3. **Anotaciones docentes recuperadas (18 comentarios de `MG`):** La docente había señalado que faltaba contextualizar primero la relevancia económica del nexo producto–empleo, corregir la notación de la ecuación de Okun (el borrador definía mal el parámetro $\theta$), respaldar la informalidad con fuentes oficiales, respetar el formato de citas APA y evitar justificar la dummy `2020T2` de modo *ad hoc* (*"sin esta variable había varios test que no eran viables"*).
-4. **Errores bibliográficos del borrador 2024:** Se atribuía erróneamente la tesis de @magarinos2018 a la Universidad de Zaragoza cuando pertenece a la **Universidad Nacional del Sur**, y se listaban autores no consultados de primera mano (*Castillero Ortiz* y *Páez Cortés*).
-5. **Por qué MCO parsimonioso y no VAR:** Al verificar el programa oficial de TIA II (211) (UNRC, 2024), la materia exige una **ponencia** que integre Macroeconomía II y Econometría I–II sobre datos reales; **no exige un modelo VAR**. Además, la relación contemporánea de Okun se modela de forma directa y transparente mediante MCO en primeras diferencias [@fleisman2025; @magarinos2018], preservando 70 grados de libertad con $N=76$ (mientras que un VAR bivariado con 4 rezagos consume rápidamente grados de libertad y exige supuestos de identificación para impulsar shocks).
+## La metodología, explicada en simple
 
-# Pregunta de investigación, objetivos e hipótesis
+Para que la relación entre actividad y desempleo sea limpia, tomamos cuatro decisiones básicas:
 
-Para que no quede ninguna ambigüedad sobre el alcance del estudio, se definieron explícitamente dos preguntas y dos pares de hipótesis **antes de mirar las regresiones**:
+- **Trabajar con cambios trimestrales, no con niveles.** En vez de comparar el nivel del PIB con el nivel de desempleo, medimos cuánto creció el PIB respecto del trimestre anterior (en porcentaje) y cuánto cambió la tasa de desempleo (en puntos porcentuales). Si se usan niveles acumulados en series que tienen tendencia, es fácil encontrar relaciones falsas; al mirar cambios de un trimestre a otro, ese problema desaparece.
+- **Usar Mínimos Cuadrados Ordinarios (MCO).** Es la regresión estándar que busca la línea promedio entre el crecimiento del PIB y el cambio del desempleo. Con 76 observaciones reales deja bastante margen estadístico para estimar pocos parámetros y permite comparar directo nuestro número con el de otros estudios argentinos.
+- **Usar PIB desestacionalizado, pero dejar controles por trimestre.** La actividad económica argentina tiene saltos muy marcados según la estación (por ejemplo, en el segundo trimestre por la cosecha). Si se usa el PIB original sin desestacionalizar, ese sube y baja tapa el efecto del ciclo económico. Por otro lado, mantenemos controles para cada trimestre porque la tasa de desempleo de la EPH sí tiene estacionalidad propia (suele subir en el primer trimestre y bajar en los siguientes).
+- **Separar el segundo trimestre de 2020 y usar errores robustos de White:** Durante el aislamiento de 2020 cayeron juntas la actividad y la forma presencial de hacer la encuesta del INDEC (que pasó a ser telefónica). Poner un indicador específico para ese trimestre evita que un evento único distorsione el promedio de 20 años. Además, estimamos por Mínimos Cuadrados Ordinarios (OLS) y verificamos los errores estándar con la corrección robusta de White (`HC1`) junto con el test de heterocedasticidad de White.
 
-- **Pregunta principal:** *¿Existe una asociación inversa estadísticamente significativa entre el crecimiento trimestral del PIB real y los cambios en la tasa de desocupación urbana argentina en el período `2004–2023`?*
-  - **Hipótesis:** $H_0: \beta = 0$ frente a $H_1: \beta \neq 0$ (prueba bilateral estándar con signo esperado $\beta < 0$). También se reporta la prueba **unilateral preespecificada** ($H_0: \beta \geq 0$ frente a $H_1: \beta < 0$), porque la teoría predice estrictamente signo negativo; mantener el criterio fijado *ex ante* impide cambiar a prueba unilateral *post hoc* para mejorar p-valores.
-- **Pregunta secundaria (asimetría):** *¿Difiere la magnitud de la pendiente entre trimestres de crecimiento positivo y trimestres de contracción?*
-  - **Hipótesis:** $H_0: \beta_{\text{pos}} = \beta_{\text{neg}}$ frente a $H_1: \beta_{\text{pos}} \neq \beta_{\text{neg}}$, evaluada mediante prueba de Wald robusta.
-- **Criterio de honestidad científica:** Un resultado no significativo (como la ausencia de asimetría o el rechazo nulo del test de quiebre) también es un hallazgo empírico válido e informativo sobre cómo ajusta el mercado laboral argentino; jamás se buscan especificaciones para "forzar" significancia (*p-hacking*).
+## Qué herramientas usamos
 
-# Fundamento macroeconómico: por qué se comporta así el coeficiente
+- **Portales oficiales del INDEC y Datos Abiertos:** de ahí bajamos las planillas y archivos originales de PIB y EPH, que quedaron guardados sin tocar como respaldo.
+- **R (versión 4.6.2):** fue la herramienta principal para limpiar las series, armar la base final, hacer las pruebas estadísticas, estimar todos los modelos y dibujar los gráficos. Todo el proceso quedó ordenado en scripts numerados (`R/00_setup.R` a `R/10_verify_eviews.R`) que se ejecutan en cadena con `run_all.R`.
+- **EViews 12:** lo usamos como segundo control independiente (`okun_argentina.prg` y `okun_argentina_2004_2023.wf1`) para confirmar que las estimaciones coincidieran en el programa que suele usar la cátedra.
+- **Quarto y LaTeX (MiKTeX):** con esto generamos los PDF finales leyendo los resultados directamente desde R, sin copiar números a mano.
 
-Frente a la pregunta teórica *"¿qué hay detrás de $\beta$?"*, la explicación se apoya en tres pilares de @okun1962, @knotek2007 y @porrasarena2023_handbook:
+## Por qué usamos esta bibliografía
 
-1. **Regularidad empírica, no ley causal:** La ecuación $\Delta u_t = \alpha + \beta g_t + \varepsilon_t$ describe una correlación condicional macroeconómica. En la economía real, producto, empleo, productividad y salarios se determinan simultáneamente.
-2. **Identidad de crecimiento normal ($g_Y^*$):** Desde la contabilidad del crecimiento laboral, el empleo ($N$) crece solo si el crecimiento del producto ($g_Y$) supera la suma del crecimiento de la productividad media por hora ($g_{LP}$) y de las horas trabajadas por ocupado ($g_H$). Para que además baje la tasa de desocupación ($\Delta u < 0$), el empleo debe crecer por encima de la fuerza de trabajo ($g_{LF}$). De allí surge:
-   $$g_Y^* = g_{LP} + g_H + g_{LF}, \qquad \Delta u_t \approx \beta \left(g_{Yt} - g_Y^*\right), \quad \text{con } \beta < 0.$$
-3. **Por qué $|\beta| < 1$ y por qué es aún menor en Argentina ($\approx -0{,}11$ frente a $\approx -0{,}40$ en economías desarrolladas):**
-   - *Margen intensivo y acaparamiento de mano de obra (labor hoarding):* ante caídas transitorias, las firmas reducen horas extras o turnos antes que despedir personal por costos de indemnización, búsqueda y capacitación.
-   - *Margen de oferta laboral:* en recesiones, algunos desocupados dejan de buscar empleo y pasan a la **inactividad** (*trabajador desalentado*), amortiguando el alza de la tasa de desocupación abierta; en otros hogares ocurre el efecto contrario (*trabajador adicional*).
-   - *Informalidad y autoempleo refugio [@porrasarena2023_ilr]:* en América Latina y Argentina, la ausencia de un seguro de desempleo universal obliga a muchos trabajadores desplazados del sector formal a refugiarse en cuentapropismo precario o changas informales. Así, el shock recesivo se absorbe mediante caída de ingresos reales, subocupación y precarización más que en un salto 1 a 1 del desempleo abierto.
-4. **Cuidado con la dirección ($U$-dependiente vs. $Y$-dependiente):** Nuestro modelo regresa $\Delta u_t$ sobre $g_t$ ($U$-dependiente). Como prueban Barreto y Howland (citados en @porrasarena2023_handbook), en MCO el recíproco $1/\hat{\beta}_{U|Y}$ **no** iguala al coeficiente $\hat{\beta}_{Y|U}$ de regresar $g_t$ sobre $\Delta u_t$ (solo coincidirían si $R^2 = 1$). Por eso en nuestra tabla de antecedentes armonizamos todos los estudios a la misma dirección $U$-dependiente.
+Cada autor o documento cumple un papel concreto en el trabajo:
 
-# Auditoría bibliográfica: qué tomamos y qué mejoramos de cada autor
+- **@okun1962** es el estudio original que plantea esta regularidad entre crecimiento y desempleo.
+- **@fleisman2025** es nuestra referencia principal para Argentina porque también trabaja con datos trimestrales y MCO. Nos sirvió para replicar su resultado como chequeo y mejorar dos puntos: no inventar datos en el hueco de 2015-2016 dentro de la muestra principal y medir la asimetría con PIB desestacionalizado.
+- **@magarinos2018** analiza Argentina y muestra que trabajar en primeras diferencias funciona mejor estadísticamente que usar filtros de tendencia, además de advertir sobre los problemas de medición del INDEC entre 2007 y 2015.
+- **@zanin2021**, **@gulli_sf** y **@fernandez_simes_sf** nos dan referencias previas de Argentina y América Latina para comparar órdenes de magnitud, teniendo en cuenta que los estudios con datos anuales suelen dar coeficientes más grandes porque acumulan ajustes de todo el año.
+- **@ball2017**, **@knotek2007** y **@porrasarena2023_handbook** [@porrasarena2023_ilr] aportan la referencia internacional y explican por qué en economías como la argentina, con mucha informalidad y autoempleo, el desempleo abierto reacciona menos que en países desarrollados.
+- **Las notas técnicas del INDEC** [@indec2016_eph_anexo; @indec2019_eph_nota; @indec2020_eph_covid] respaldan oficialmente cómo tratamos el hueco de 2015-2016, los cambios de cobertura de la EPH y la encuesta telefónica durante la pandemia.
 
-Además de las fuentes primarias, se auditó el documento adjunto `Ley de Okun en Argentina y Estudios Comparados.pdf` y se decidió **excluirlo por completo como fuente citable**: al revisarlo página por página, se constató que era una síntesis secundaria generada por IA sin autor ni fecha, con etiquetas `[cite:]` sin limpiar, errores algebraicos (confundía el intercepto $\alpha$ con la tasa de crecimiento normal $-\alpha/\beta$), un currículum vitae (`CV_AndresSalles.pdf`) citado como estudio empírico y referencias cruzadas equivocadas entre Ecuador y México.
+## El resultado
 
-Las fuentes primarias efectivamente verificadas y utilizadas cumplen un rol preciso:
+El resultado principal es claro y estable: **en Argentina existe una relación inversa entre crecimiento y desempleo, pero es moderada.** En nuestro modelo principal sobre los 76 trimestres reales, por cada 1% adicional de crecimiento trimestral del PIB desestacionalizado, la tasa de desocupación baja en promedio unos **`r fmt(abs(m2bd_g$estimacion), 2)` puntos porcentuales** (exactamente `r fmt(m2bd_g$estimacion, 3)`). Junto con los controles trimestrales y el salto de la pandemia, el modelo explica alrededor del `r fmt(m2bd_g$r2_adj * 100, 0)`% de las variaciones trimestrales del desempleo.
 
-- **@fleisman2025 (Tesis de Maestría en Econometría, UTDT — eje metodológico):** Estudia Argentina trimestral `2005T1–2021T2` ($N=66$) con PIB original base 2004, EPH 31 aglomerados, crecimiento respecto del trimestre previo, dummies trimestrales y errores robustos de White (`-0,107***`, $\text{EE} = 0{,}0252$, $R^2 = 0{,}527$). **Nuestras tres mejoras concretas respecto de Fleisman son:**
-  1. *No imputación en la muestra principal:* Fleisman imputó `2015T3–2016T1` con una media móvil recursiva de 4 trimestres; nosotros analizamos primero datos observados puros ($N=76$) y dejamos su imputación como prueba de sensibilidad.
-  2. *Corrección de la especificación de asimetría:* en su Tabla 2, Fleisman omitió las dummies trimestrales (su $R^2$ colapsó de `0,527` a `0,024`), definió contracciones sobre el PIB *sin desestacionalizar* (confundiendo caídas estacionales de `T3` con recesiones) y no reportó un test de Wald formal. Nosotros conservamos las dummies trimestrales, clasificamos expansiones/contracciones sobre el PIB desestacionalizado y ejecutamos Wald robusta.
-  3. *Corrección de calendario:* en los anexos de Stata de su tesis, el índice temporal fue codificado como entero (`20051, 20052, ...`), haciendo que Stata detectara 16 huecos falsos entre cada `T4` y `T1` (reduciendo su Dickey–Fuller a $N=49$ y saltando pares en Durbin–Watson). En R y EViews 12 usamos calendario trimestral verdadero.
-- **@magarinos2018 (Trabajo de Grado, Universidad Nacional del Sur — soporte diagnóstico):** Estudia Argentina semestral `1980S1–2013S1` ($N=66$) comparando primeras diferencias (`-0,16***` en `1980–91` y `2003–13`; `-0,34` en `1992–2002`), brechas HP (`-0,12***`) y tendencia-elasticidad (`0,36***`). Demuestra que **solo primeras diferencias pasa la prueba de autocorrelación** (Durbin $p=0{,}66$ vs. $p=0{,}00$ en brechas y tendencia) y advierte explícitamente sobre las reservas estadísticas del INDEC entre 2007 y 2015.
-- **@zanin2021 (manuscrito 2019 publicado en *Empirical Economics*):** Estima MCO y GME anual (`1995–2017`) para 6 países latinoamericanos. Para Argentina reporta $\hat{\beta} = -0{,}300^{***}$ (IC 95% `[-0,390; -0,193]`, $R^2 = 0{,}618$, umbral `1,7%`). Es más elevado en magnitud que nuestro `-0,109` trimestral porque la frecuencia **anual** absorbe rezagos intraanuales de ajuste.
-- **@gulli_sf (Univ. Siglo 21, PDF creado en 2005):** Argentina semestral `1974S1–2002S1` ($N=55$ en MCO simple: `-0,189***`, $\text{EE}=0{,}030$; y VECM/SVAR para descomponer shocks de oferta y demanda). Confirma el orden de magnitud histórico semestral, aunque su MCO carece de controles estacionales y diagnósticos.
-- **@fernandez_simes_sf (CEED–UNaM, PDF creado en 2007, sin año impreso):** Posadas / PBG Misiones anual (`1980–1999`, $N=19$, $\hat{\theta}$ entre `-0,155` y `-0,304`). Aporta contexto subnacional, advirtiendo que el nombre del archivo dice `2021` pero su contenido data de 2005–2007 y que presenta limitaciones por tamaño muestral muy reducido y falta de diagnósticos.
-- **@ball2017, @knotek2007 y @porrasarena2023_handbook / @porrasarena2023_ilr / @porrasarena2023_meta:** Proveen los parámetros de referencia en economías avanzadas (`-0,40`), el análisis de estabilidad dinámica, el metaanálisis de 1.213 estimaciones (mostrando que la estructura laboral pesa más que la metodología) y la evidencia sobre distorsiones estadísticas del COVID-19.
+Cuando revisamos si el desempleo reacciona distinto en subas que en caídas del PIB, **no encontramos asimetría**: la pendiente estimada en expansiones (`r fmt(m3_pos$estimacion, 3)`) y en contracciones (`r fmt(m3_neg$estimacion, 3)`) es estadísticamente indistinguible ($p = `r fmt(m3_w$p_hc1, 2)`$). Tampoco hizo falta agregar rezagos de trimestres anteriores porque no mejoran de forma significativa el ajuste.
 
-# Datos oficiales, construcción de la base, muestra y huecos
+Además, el resultado se mantuvo casi idéntico en todos los controles: al sacar los trimestres de pandemia (`r fmt(s1c$estimacion, 3)`), al mirar solo el período limpio 2016-2023 (`r fmt(s3b$estimacion, 3)`), al replicar el cálculo exacto de Fleisman (`r fmt(rep_fl$estimacion, 3)`) y al correr las mismas regresiones en EViews 12.
 
-## Fuentes oficiales y verificación cruzada
-Todos los archivos originales fueron descargados de portales oficiales del INDEC el 2 de diciembre de 2026 y permanecen inalterados en `data/raw/` con verificación SHA256 en `data/metadata/sources_manifest.csv`:
+En términos económicos, ese `-0,11` es bastante más chico que el `-0,40` habitual en países desarrollados. Esto tiene sentido en el mercado laboral argentino: cuando la actividad cae, buena parte del ajuste no pasa por despidos que vayan directo al desempleo abierto, sino por trabajo informal, cuentapropismo de refugio, reducción de horas o personas que dejan de buscar empleo. Como límite honesto del trabajo, la EPH cubre aglomerados urbanos (no el total rural del país) y la regresión mide una asociación estadística promedio, no una relación automática de causa y efecto.
 
-- **PIB real trimestral (precios constantes de 2004, millones de ARS):** serie **original** (`sh_oferta_demanda_09_26.xls`, Cuadro 1) y serie **desestacionalizada** (`sh_oferta_demanda_desest_09_26.xls`, hoja `desestacionalizado n`). Base metodológica: @indec2016_cuentas.
-- **Tasa de desocupación abierta urbana (EPH Continua, `0–100%`):** serie trimestral histórica oficial `42.3_EPH_PUNTUATAL_0_M_30` del portal Datos Abiertos / SSPM (convertida de proporción `0–1` a porcentaje `0–100` multiplicando por 100), validada contra `Cuadro 1.8` del informe oficial INDEC (`cuadros_eph_informe_09_26.xls`) en los **31 trimestres de solapamiento `2016T2–2023T4`**. La diferencia máxima absoluta encontrada fue **`r fmt(max(ovlp$diff_abs), 5)` p.p.**, explicada íntegramente por el redondeo a un decimal del cuadro publicado (p. ej. `10,9579%` en SSPM vs. `11,0%` en Cuadro 1.8 en `2020T4`). Se optó por conservar la serie SSPM en toda la ventana `2004T1–2023T4` para mantener precisión decimal homogénea sin introducir saltos de redondeo en `2016T2`.
+## Guía práctica de EViews: archivos, variables y cómo leer cada test
 
-## Por qué `2004T1–2023T4` ($80$ niveles, $N = 76$ diferencias) y por qué NO imputamos
-- **Inicio en `2004T1`:** las Cuentas Nacionales base 2004 comienzan oficialmente en `2004T1` (no existen valores oficiales homogéneos base 2004 para 2003, y la EPH Continua recién empezó en `2003T3`).
-- **Cierre en `2023T4`:** respeta el alcance delimitado de investigación (`2004–2023`, 20 años completos = 80 trimestres) sin extender la muestra a `2024–2026` sin autorización explícita.
-- **Por qué $N = 80$ (y $N = 76$) no es "poco" en macroeconomía trimestral:** equivale a todo el tramo histórico oficial disponible de PIB base 2004 hasta 2023, supera el tamaño muestral de @okun1962 ($\approx 55$ trimestres), @fleisman2025 ($N=66$), @magarinos2018 ($N=66$), @gulli_sf ($N=55$) y @zanin2021 ($N \approx 22\text{–}23$), y deja **70 grados de libertad** en un modelo de 6 parámetros.
-- **Regla estricta ante el hueco EPH (`2015T4–2016T1`):** al tomar primeras diferencias desde `2004T2` hasta `2023T4` existen 79 diferencias candidatas. La auditoría de los datos oficiales confirmó que `2015T3` (`5,9%`) figura publicado y que los trimestres ausentes por la emergencia estadística son `2015T4` y `2016T1`. Como $\Delta u_{\text{2016T2}} = u_{\text{2016T2}} - u_{\text{2016T1}}$, al faltar `2016T1` tampoco existe la diferencia `2016T2` (**nunca deben unirse trimestres no consecutivos**, ya que saltar de `2015T3` a `2016T2` mediría una variación acumulada de 3 trimestres en lugar de 1). Por ello: $79 - 3 = \mathbf{76}$ diferencias válidas observadas sin imputación.
+Esta sección sirve como mapa rápido para abrir la carpeta `eviews/` y explicar en vivo qué muestra cada archivo, qué variables hay adentro del workfile y cómo interpretar los números de cada prueba.
 
-## Las cuatro discontinuidades institucionales documentadas en notas del INDEC
-1. **Cambio de cobertura (`2006T3`):** la EPH pasó de 28 a 31 aglomerados urbanos (cubriendo solo población urbana, no el total nacional rural).
-2. **Período de reservas estadísticas (`2007T2–2015T4`):** según @indec2016_eph_anexo, durante la emergencia estadística (Decreto 55/2016) se detectaron problemas muestrales, omisiones periféricas, caída de la calidad operativa y aumento de la no respuesta del `23,4%` al `30,8%`. El INDEC desestimó la comparación directa de esas series y no publicó una serie retroactiva alternativa.
-3. **Suspensión EPH (`2015T4–2016T1`) y actualización cartográfica (`2019T1`):** ausencia total en `2015T4–2016T1` y reanudación en `2016T2` (`9,3%`). Desde `2019T1`, @indec2019_eph_nota incorporó radios periféricos faltantes, aclarando que las tasas laborales principales **no presentan diferencias significativas** con o sin dichas áreas.
-4. **Choque COVID-19 (`2020T2`):** bajo el ASPO (Decreto 297/2020), @indec2020_eph_covid pasó de encuestas presenciales a entrevistas telefónicas con ponderación *propensity score*, advirtiendo que 15 aglomerados (incluidos CABA y Partidos del GBA) no alcanzaron los umbrales habituales de cobertura y respuesta.
+### Qué es cada archivo de la carpeta `eviews/`
 
-# Transformaciones y análisis de estacionariedad (ADF y KPSS)
+- **`okun_argentina_2004_2023.wf1`:** es el workfile principal para abrir en EViews 12. Adentro ya están cargadas las series, los modelos estimados, los tests congelados y los gráficos listos para mostrar.
+- **`okun_argentina.prg`:** es el programa con los comandos de EViews que construyó el `.wf1` desde cero. Sirve para que cualquiera pueda volver a correr todo el análisis con un clic.
+- **`okun_argentina_eviews.csv` y `okun_argentina_eviews.xlsx`:** son la base limpia de 2004T1 a 2023T4 que importa EViews. El `.csv` es el que lee el programa y el `.xlsx` permite revisar los datos cómodamente en Excel.
+- **`eviews_resultados.csv` y `comparacion_r_vs_eviews.csv` (en `delivery/eviews/`):** el primero resume los 11 modelos estimados en EViews y el segundo los cruza contra R para confirmar que ambos programas arrojan los mismos coeficientes.
+- **`eviews_run.log`, `run_eviews_com.ps1` y `okun_argentina_2004_2023.~f1`:** son archivos técnicos de ejecución automática (el registro de corrida, el lanzador en PowerShell y un respaldo temporal de EViews). No hace falta abrirlos para explicar el trabajo.
 
-Definimos exactamente:
-$$g_t = 100 \times \left(\frac{\text{PIB}_t}{\text{PIB}_{t-1}} - 1\right) \quad [\%], \qquad \Delta u_t = u_t - u_{t-1} \quad [\text{p.p.}].$$
-Ambas variables quedan en la **misma escala porcentual** (puntos porcentuales sobre porcentaje), igual que en @magarinos2018 y @zanin2021, y numéricamente equivalente en pendiente a la escala decimal (`0–1`) de @fleisman2025.
+### Qué variables hay adentro del workfile (`.wf1`)
 
-Antes de estimar regresiones en series temporales es obligatorio evitar **regresiones espurias** entre variables no estacionarias $I(1)$. Como `desempleo` y `delta_u` tienen el hueco `2015T4–2016T1`, aplicamos pruebas **ADF** (con rezagos seleccionados por BIC, máximo 4) y **KPSS** **por segmentos contiguos** sin cruzar el hueco (además de verificar la sensibilidad sobre la serie imputada). Recuérdese que en ADF $H_0$ es *raíz unitaria*, mientras que en KPSS $H_0$ es *estacionariedad*.
+Al abrir `okun_argentina_2004_2023.wf1` aparecen dos grupos de series:
 
-```{r g-stat-tbl}
-st_show <- stat %>%
-  select(Variable = variable, Segmento = segmento, N = n, Det = adf_deterministico,
-         ADF = adf_estadistico, VC_5 = adf_vc_5pct, KPSS = kpss_estadistico,
-         KPSS_5 = kpss_vc_5pct, Conclusión_ADF = adf_conclusion) %>%
-  mutate(across(c(ADF, VC_5, KPSS, KPSS_5), ~ fmt(.x, 2)))
+- **Series importadas desde la base limpia:** `pib_real` (PIB original a precios de 2004), `pib_desest` (PIB desestacionalizado), `desempleo` (tasa de desocupación real de la EPH, con celdas vacías en 2015T4 y 2016T1), `desempleo_imp` (versión con ese hueco imputado, usada solo para replicar exactamente a Fleisman), `d_t2`, `d_t3` y `d_t4` (variables indicadoras para los trimestres 2, 3 y 4, dejando el trimestre 1 como base), `d_covid` (vale 1 solo en 2020T2) y `d_post16` (vale 1 desde 2016T3 para probar si hubo quiebre estructural).
+- **Series calculadas dentro de EViews:** `ln_pib_real` y `ln_pib_desest` (logaritmos del PIB para probar estacionariedad), `g_pib` y `g_pib_desest` (crecimiento porcentual trimestral del PIB), `delta_u` y `delta_u_imp` (cambio trimestral de la tasa de desempleo en puntos porcentuales), y `g_pos_desest` junto con `g_neg_desest` (que separan los trimestres de crecimiento positivo y negativo para chequear asimetría).
 
-render_tbl(st_show,
-           "Pruebas de raíz unitaria ADF y estacionariedad KPSS por segmentos contiguos.",
-           c("Variable", "Segmento", "N", "Det.", "ADF", "VC 5%", "KPSS", "VC 5%", "Conclusión ADF"),
-           widths = c("2.3cm", "3.1cm", "0.6cm", "1.0cm", "1.0cm", "1.0cm", "1.0cm", "1.0cm", "3.4cm"),
-           font_sz = 7.5)
-```
+**Cómo funcionan las dummies (`D_`) y por qué se usan:**
 
-**Conclusión de estacionariedad:** los niveles (`ln(pib_real)`, `ln(pib_desest)` y `desempleo` en ambos segmentos) se comportan como procesos **$I(1)$** (no rechazan raíz unitaria al 5% en ADF y/o rechazan estacionariedad en KPSS). Al diferenciar, tanto $g_t^{\text{desest}}$ como $\Delta u_t$ en ambos segmentos contiguos **rechazan raíz unitaria al 5% en ADF y no rechazan estacionariedad en KPSS** (comportamiento $I(0)$). En $g_t$ original (sin desestacionalizar), el estadístico KPSS (`0,463`) queda justo en el umbral del 5% (`0,463`) por la presencia del patrón estacional determinístico, lo que refuerza la necesidad de incluir dummies trimestrales y trabajar con PIB desestacionalizado.
+Todas las variables `D_` son binarias: solo valen `1` o `0`.
 
-# Estrategia de modelado e inferencia (de `M1` a `M4`)
+- **`D_T2`, `D_T3` y `D_T4` (en todos los años de 2004 a 2023):** `D_T2` vale `1` en todos los segundos trimestres (`2004Q2`, `2005Q2` hasta `2023Q2`) y `0` en el resto; `D_T3` vale `1` en todos los terceros trimestres de 2004 a 2023; `D_T4` vale `1` en todos los cuartos trimestres de 2004 a 2023. Se repiten todos los años porque capturan la estacionalidad fija del desempleo de la EPH (que no viene desestacionalizado).
+- **Por qué no existe `D_T1`:** cuando `D_T2`, `D_T3` y `D_T4` valen `0` al mismo tiempo, el modelo ya identifica al Trimestre 1 (que queda absorbido en la constante `C`). Agregar una cuarta dummy `D_T1` junto con `C` generaría multicolinealidad perfecta (trampa de las variables ficticias) e impediría estimar la regresión.
+- **`D_COVID`:** vale `1` únicamente en `2020Q2` y `0` en los otros 79 trimestres. Se incluye para aislar el golpe único del aislamiento y la encuesta telefónica del INDEC sin deformar el promedio de 20 años.
+- **`D_POST16` (usada solo en `eq_chow_2016t3`):** vale `1` desde `2016Q3` hasta `2023Q4` y `0` entre `2004Q1` y `2016Q2`, para evaluar si cambió la relación tras el reinicio de la EPH en 2016.
 
-Para comparar modelos anidados y criterios de información de forma válida, **todos los modelos estáticos principales se estimaron sobre exactamente las mismas $N=76$ observaciones válidas**:
+### Qué modelos (`eq_`) abrir y cómo leer los números
 
-1. **`M1` (Referencia pedagógica sin controles):** $\Delta u_t = \alpha + \beta g_t + \varepsilon_t$. Resulta casi plano ($\hat{\beta} = `r fmt(m1_g$estimacion, 3)`$, $p_{\text{HAC}} = `r fmt(m1_g$p_hac, 3)`$, $R^2_{\text{aj}} = `r fmt(m1_g$r2_adj, 3)`$) y falla los tests de autocorrelación y normalidad. **¿Por qué?** Porque la estacionalidad trimestral del PIB argentino (salto enorme en `T2`, caída fuerte en `T3`) domina la varianza de $g_t$ original y oculta la relación cíclica.
-2. **`M2a` (Réplica adaptada de @fleisman2025):** $\Delta u_t = \alpha + \beta g_t + \sum_{j=2}^4 \gamma_j D_{jt} + \varepsilon_t$. Al agregar dummies trimestrales (`T1` como base), $R^2_{\text{aj}}$ salta a **`r fmt(m2a_g$r2_adj, 3)`** y aparece la pendiente negativa significativa ($\hat{\beta} = `r fmt(m2a_g$estimacion, 3)`$, $p_{\text{HAC}} = `r fmt(m2a_g$p_hac, 3)`$). Sin embargo, presenta colinealidad moderada entre $g_t$ original y las dummies ($\text{VIF máx} = `r fmt(diag$max_vif[diag$modelo=="M2a"], 2)`$) y RESET marginal (`p = 0,074`).
-3. **`M2b` (Adaptación con pulso COVID-19 `2020T2`):** $\Delta u_t = \alpha + \beta g_t + \sum_{j=2}^4 \gamma_j D_{jt} + \delta D_t^{\text{COVID}} + \varepsilon_t$. La variable ficticia `2020T2` (justificada *ex ante* por el ASPO y @indec2020_eph_covid) capta el salto excepcional de `+1,985 p.p.` ($p < 0{,}001$), lleva RESET a `p = 0,749` y reduce la pendiente sobre $g_t$ original a `-0,060` ($p_{\text{HAC}} = `r fmt(m2b_g$p_hac, 3)`$), aunque persiste colinealidad estacional ($\text{VIF máx} = `r fmt(diag$max_vif[diag$modelo=="M2b"], 2)`$).
-4. **`M2b_desest` (Modelo Principal Seleccionado):** $\Delta u_t = \alpha + \beta g_t^{\text{desest}} + \sum_{j=2}^4 \gamma_j D_{jt} + \delta D_t^{\text{COVID}} + \varepsilon_t$.
-   - **¿Por qué es el mejor modelo?** Al usar PIB desestacionalizado se separa la fluctuación cíclica real de la estacionalidad trimestral del producto. El VIF cae a **`1,63`**, $R^2_{\text{aj}}$ alcanza **`r fmt(m2bd_g$r2_adj, 3)`**, $\hat{\beta} = `r fmt(m2bd_g$estimacion, 3)`$ ($\text{EE}_{\text{HAC}} = `r fmt(m2bd_g$se_hac, 3)`$, $p `r fmtp(m2bd_g$p_hac)`$) y supera todos los diagnósticos residuales.
-   - **¿Por qué se mantienen las dummies trimestrales si el PIB ya está desestacionalizado?** Porque la tasa de desocupación de la EPH **no está desestacionalizada**. Como muestra la Tabla 2, respecto de `T1` (cuando suele subir la desocupación tras el fin de actividades de verano), `T2`, `T3` y `T4` caen entre `1,09` y `1,46 p.p.` de forma altamente significativa.
+**Mapa corto para no perderse con los nombres:**
 
-```{r g-m2bd-full}
-m2bd_all <- mods %>%
-  filter(modelo == "M2b_desest") %>%
-  mutate(termino = recode(termino,
-    `(Intercept)` = "Constante (base: T1 sin COVID)",
-    g_pib_desest = "Crecimiento PIB desest. (g_desest)",
-    trim_fT2 = "Dummy Trimestre 2 (T2)",
-    trim_fT3 = "Dummy Trimestre 3 (T3)",
-    trim_fT4 = "Dummy Trimestre 4 (T4)",
-    d_covid = "Pulso COVID-19 (2020T2)"
-  )) %>%
-  select(Término = termino, Est = estimacion, EE_HC1 = se_hc1, EE_HAC = se_hac, p_HAC = p_hac) %>%
-  mutate(across(c(Est, EE_HC1, EE_HAC), ~ fmt(.x, 4)), p_HAC = fmtp(p_HAC))
+- **Los 4 escalones hasta el modelo principal:** `M1` (PIB original sin controles, casi plano por la estacionalidad), `M2a` (agrega dummies trimestrales y aparece la relación negativa), `M2b` (agrega `D_COVID` en 2020T2) y **`M2b_desest` (el modelo principal:** igual que `M2b` pero con PIB desestacionalizado; es el más limpio y pasa todos los tests).
+- **Dos preguntas extra:** `M3` (prueba si cambia la pendiente entre subas y caídas: no) y `M4` (prueba si hacen falta rezagos del trimestre anterior: no).
+- **Tres pruebas de respaldo (el mismo modelo en recortes):** `S1c` (sin 2020T2-2020T3), `S3b` (solo 2016T3-2023T4) y `Replica_Fleisman` (período 2005T1-2021T2 con la imputación de Fleisman).
 
-render_tbl(m2bd_all, "Coeficientes completos del modelo principal seleccionado (M2b_desest, N = 76).",
-           c("Regresor", "Estimación", "EE HC1", "EE HAC", "p (HAC)"),
-           widths = c("5.8cm", "2.0cm", "2.0cm", "2.0cm", "2.0cm"), font_sz = 8.5)
-```
+**Qué diferencia hay entre `_ols` y `_white`:**
 
-5. **`M3` (Asimetría):** $\Delta u_t = \alpha + \beta_{\text{pos}} g_t^{\text{desest},+} + \beta_{\text{neg}} g_t^{\text{desest},-} + \sum_{j=2}^4 \gamma_j D_{jt} + \delta D_t^{\text{COVID}} + \varepsilon_t$. Se estima sobre el PIB desestacionalizado para no confundir un `T3` estacional normal con una recesión. Las pendientes resultan casi iguales ($\hat{\beta}_{\text{pos}} = `r fmt(m3_pos$estimacion, 3)`$ en expansiones y $\hat{\beta}_{\text{neg}} = `r fmt(m3_neg$estimacion, 3)`$ en contracciones; prueba de Wald $F_{\text{HAC}} = `r fmt(m3_w$f_hac, 3)`$, $p = `r fmt(m3_w$p_hac, 3)`$).
+En `eq_m2b_desest_ols` y `eq_m2b_desest_white`, la pendiente es **exactamente la misma** (`` `r fmt(m2bd_g$estimacion, 3)` ``) y en ambos `Prob.` es menor a `0,001`. Solo cambia el cálculo del error estándar (`Std. Error`):
 
-## Dos decisiones de inferencia que distinguen el rigor econométrico
-- **¿Por qué usamos `HC1` y no `HC3` cuando está `d_covid`?** Porque `d_covid` vale `1` en una sola observación (`2020T2`, fila 62 de la muestra estimada). Eso genera un apalancamiento exacto $h_{62} = 1$. En la fórmula de `HC3`, los residuos se dividen por $(1 - h_i)^2 = 0$, volviendo indeterminada la varianza robusta. Por ello usamos **`HC1`** (el estimador robusto estándar de White con corrección por grados de libertad, idéntico al `cov=white` de EViews y `robust` de Stata).
-- **¿Cómo funciona nuestra matriz HAC calendarizada?** Para contemplar simultáneamente heterocedasticidad y posible autocorrelación residual hasta 4 rezagos [@newey1987] sin cometer el error de tratar a `2015T3` y `2016T3` como vecinos consecutivos, programamos en R `vcov_calendar_hac(lag = 4)` usando la **distancia real en trimestres** $d_{ij} = |t_i - t_j|$ con pesos de Bartlett $1 - d_{ij}/5$. Cuando dos observaciones están separadas por el hueco y su distancia real supera 4 trimestres, su peso es exactamente cero. Además, verificamos en una serie contigua sin huecos que nuestra función coincide con `sandwich::NeweyWest` hasta $2{,}78 \times 10^{-17}$.
+- **`_ols` (MCO clásico, `` `r fmt(m2bd_g$se_ols, 4)` ``):** es la fórmula estándar de regresión; supone varianza constante de los errores (homocedasticidad).
+- **`_white` (`HC1` robusto, `` `r fmt(m2bd_g$se_hc1, 4)` ``):** protege los errores estándar frente a posible heterocedasticidad (distinta dispersión de los errores entre épocas); coincide exactamente con el ajuste robusto usado por @fleisman2025.
 
-# Cómo explicar los gráficos, diagnósticos, robustez y contraste R vs. EViews 12
+Los demás objetos `eq_` son chequeos de respaldo: `eq_m3_asym_white` (asimetría entre subas y bajas), `eq_m4_dyn_white` (modelo dinámico con rezagos), `eq_chow_2016t3` (quiebre desde 2016T3), `eq_s1c_sin_covid` (muestra sin 2020T2-T3), `eq_s3b_post2016` (solo tramo 2016T3-2023T4) y `eq_replica_fleisman` (réplica 2005T1-2021T2 con la imputación de Fleisman). Además, R y EViews 12 coinciden prácticamente exactos tanto en los coeficientes como en los errores estándar (`OLS` y `White`).
 
-## Lectura guiada de los gráficos del informe
-- **Figura 1 (Series en niveles, 2004–2023):** El Panel A muestra el ciclo del PIB real (expansión 2004–2011, estancamiento volátil 2011–2019, caída abrupta en `2020T2` y rebote); la línea punteada original ilustra el fuerte serrucho estacional que la línea sólida desestacionalizada limpia. El Panel B muestra la caída estructural del desempleo desde `14,65%` en `2004T2` hasta mínimos cercanos al `5,7%–6%`, destacando la línea punteada en `2006T3` (28 a 31 aglomerados), la zona gris de reservas oficiales (`2007T2–2015T4`), la interrupción real de la curva en `2015T4–2016T1` y el pico pandémico en `2020T2` (`13,1%`).
-- **Figura 2 (Dispersión de Okun):** El Panel A (PIB original) exhibe una nube dispersa y recta casi plana porque la estacionalidad del PIB introduce variación horizontal enorme no asociada al ciclo. El Panel B (PIB desestacionalizado) muestra claramente la pendiente negativa; además, la recta discontinua verde (sin `2020T2`) casi se superpone a la azul (con `2020T2`), probando visualmente que **la relación no es un artefacto del dato atípico de la pandemia**.
-- **Figura 3 (Sensibilidad / *Forest plot*):** Grafica las estimaciones puntuales e intervalos de confianza al 95% (HAC) de 13 variantes metodológicas. Prácticamente todos los intervalos quedan íntegramente a la izquierda del cero y agrupados alrededor de la referencia de Fleisman (`-0,107`). La única excepción marginal es `S3a` (`2016T3–2023T4` con PIB original y solo $N=30$, $p=0{,}065$), mientras que con PIB desestacionalizado en esa misma submuestra (`S3b`) vuelve a ser altamente significativa (`-0,115`, $p < 0{,}001$).
+**Lectura fila por fila de `eq_m2b_desest_white` (y `eq_m2b_desest_ols`):**
 
-## Diagnósticos completos (Tabla 3) y análisis de sensibilidad (Tabla 4)
+- **`C` (constante) = `` +`r fmt(m2bd_c$estimacion, 3)` `` (`Prob. < 0,001`):** valor de referencia del Trimestre 1 (sin COVID) cuando el PIB no crece (`0%`). Refleja que en un primer trimestre con crecimiento cero el desempleo tiende a subir unos `0,82` p.p. por estacionalidad.
+- **`G_PIB_DESEST` = `` `r fmt(m2bd_g$estimacion, 3)` `` (`Prob. < 0,001`):** es el coeficiente de Okun. Por cada `1%` adicional de crecimiento trimestral del PIB desestacionalizado, el desempleo baja en promedio `0,11` p.p. La regla de lectura es directa: si `Prob.` es menor a `0,05`, la relación es estadísticamente significativa; si fuera mayor a `0,05`, no se podría descartar que el efecto sea cero.
+- **`D_T2` = `` `r fmt(m2bd_t2$estimacion, 3)` `` (`Prob. < 0,001`):** en el segundo trimestre, a igual crecimiento del PIB, el cambio del desempleo es `1,09` p.p. más bajo que en el primero.
+- **`D_T3` = `` `r fmt(m2bd_t3$estimacion, 3)` `` (`Prob. < 0,001`):** en el tercer trimestre es `1,09` p.p. más bajo que en el primero.
+- **`D_T4` = `` `r fmt(m2bd_t4$estimacion, 3)` `` (`Prob. < 0,001`):** en el cuarto trimestre es `1,46` p.p. más bajo que en el primero (estacionalmente el más favorable para el empleo).
+- **`D_COVID` = `` +`r fmt(m2bd_covid$estimacion, 3)` `` (`Prob. < 0,001`):** salto extra de `1,40` p.p. en `2020Q2` por encima de lo que ya explicaba la caída del PIB.
+- **Al pie de la tabla:** `Included observations = 76` (cambios trimestrales reales, sin inventar el hueco `2015T4-2016T1`) y `Adjusted R-squared` = `` `r fmt(m2bd_g$r2_adj, 3)` `` (el modelo explica el `` `r fmt(m2bd_g$r2_adj * 100, 1)` ``% de las variaciones trimestrales del desempleo).
 
-```{r g-diag-tbl}
-t_d <- diag %>%
-  select(Modelo = modelo, BG1 = bg1_p_full, BG4 = bg4_p_full, BP = bp_p,
-         JB = jb_p, RESET = reset_p, VIF = max_vif, Cook = n_cook_gt_4n,
-         Obs_Cook = periodos_influyentes_cook) %>%
-  mutate(across(c(BG1, BG4, BP, JB, RESET), ~ fmtp(.x)), VIF = fmt(VIF, 2))
+### Qué mide cada test (`tab_`) y cómo interpretar el resultado
 
-render_tbl(t_d, "Batería diagnóstica completa sobre la muestra común (N = 76; p-valores).",
-           c("Modelo", "BG(1)", "BG(4)", "BP", "JB", "RESET", "VIF máx.", "Cook>4/N", "Periodos influyentes"),
-           widths = c("1.9cm", "1.1cm", "1.1cm", "1.1cm", "1.1cm", "1.1cm", "1.3cm", "1.3cm", "3.1cm"),
-           font_sz = 7.5)
-```
+- **Estacionariedad ADF (`tab_adf_lnpib`, `tab_adf_gpib_d`, `tab_adf_du_sega`, `tab_adf_du_segb`):** evalúa si la serie tiene una tendencia inestable (raíz unitaria) que pueda generar correlaciones falsas. Si `Prob.` es mayor a `0,05`, la serie no es estacionaria; si es menor a `0,05`, se rechaza la raíz unitaria y es apta para regresar. Por eso el PIB en nivel (`tab_adf_lnpib`) da no estacionario, mientras que los cambios trimestrales (`g_pib_desest` y `delta_u` evaluados por separado antes y después del hueco 2015-2016) sí dan estacionarios.
+- **Autocorrelación de Breusch-Godfrey (`tab_diag_bg1` a 1 rezago y `tab_diag_bg4` a 4 rezagos):** revisa si el error de un trimestre queda conectado con el trimestre siguiente o con el mismo trimestre del año anterior. Si `Prob.` da menor a `0,05`, hay señal de autocorrelación (indicaría que falta estacionalidad o dinámica y los errores comunes no serían confiables). Si da mayor a `0,05`, no aparece evidencia de autocorrelación. En nuestro modelo principal da bien arriba de `0,05` (en R: `p =` `` `r fmt(diag_m2bd$bg1_p_full, 2)` `` a 1 rezago y `` `r fmt(diag_m2bd$bg4_p_full, 2)` `` a 4 rezagos).
+- **Heterocedasticidad con Test de White (`tab_diag_white`) y Breusch-Pagan-Godfrey (`tab_diag_bp`):** comprueban si la dispersión de los errores cambia a lo largo de la muestra según el nivel de crecimiento o el trimestre. Si `Prob.` da menor a `0,05`, hay evidencia de heterocedasticidad: la pendiente estimada sigue sirviendo, pero los errores estándar clásicos de MCO pierden precisión y corresponde usar errores robustos de White (`HC1`). Si da mayor a `0,05`, no hay evidencia de heterocedasticidad. En nuestro modelo principal `M2b_desest`, tanto White (`p =` `` `r fmt(diag_m2bd$white_p, 2)` ``) como Breusch-Pagan (`p =` `` `r fmt(diag_m2bd$bp_p, 2)` ``) dan arriba de `0,05` (sin señal de problema), e igual reportamos los errores robustos de White como respaldo. (En cambio, cuando usábamos PIB original en `M2b`, el test de White sí alertaba heterocedasticidad al 5%: `p = 0,046`).
+- **Normalidad de residuos Jarque-Bera (`tab_diag_jb`):** verifica si los residuos se distribuyen de forma aproximadamente normal, sin picos extremos que distorsionen las pruebas. Si `Probability` es menor a `0,05`, hay desvíos fuertes de normalidad (como ocurría en `M1` antes de controlar la estacionalidad y la pandemia); si es mayor a `0,05`, no hay evidencia contra la normalidad. En nuestro modelo da `p =` `` `r fmt(diag_m2bd$jb_p, 2)` ``.
+- **Especificación lineal RESET (`tab_diag_reset`):** evalúa si falta alguna relación no lineal o si la forma recta del modelo está mal planteada. Si `Prob.` es menor a `0,05`, habría señal de mala especificación; si es mayor a `0,05`, no hay evidencia de error funcional. En nuestro modelo da `p =` `` `r fmt(diag_m2bd$reset_p, 2)` ``.
+- **Multicolinealidad VIF (`tab_diag_vif`):** en la columna `Centered VIF` muestra qué tan correlacionadas están entre sí las variables explicativas (lo que vuelve imprecisos los coeficientes). Valores arriba de `5` o `10` son señal de alerta: cuando usábamos el PIB original (`M2b`), el VIF máximo subía a `` `r fmt(diag_m2b$max_vif, 2)` `` porque el salto estacional del PIB se solapaba con las dummies trimestrales; al pasar al PIB desestacionalizado baja a `` `r fmt(diag_m2bd$max_vif, 2)` ``, descartando colinealidad problemática.
+- **Pruebas de Wald (`tab_wald_asym`, `tab_wald_m4`, `tab_wald_chow`):** en todas se mira `Prob.`; si es menor a `0,05` se rechaza la hipótesis puesta a prueba, y si es mayor a `0,05` no hay evidencia para rechazarla.
+  - `tab_wald_asym` (`c(2)=c(3)`): evalúa si la pendiente cuando el PIB sube es igual a cuando cae (`p =` `` `r fmt(m3_w$p_hc1, 2)` `` en R, sin evidencia de asimetría).
+  - `tab_wald_m4` (`c(3)=0, c(4)=0`): evalúa si los rezagos de PIB y desempleo aportan en conjunto (`p =` `` `r fmt(m4_d$wald_dinamica_p, 2)` `` en R, por lo que no hace falta complicar el modelo).
+  - `tab_wald_chow` (`c(3)=0, c(4)=0`): evalúa si hubo un quiebre estructural desde 2016T3 (`p =` `` `r fmt(chow$p_hc1, 2)` `` en R, sin señal de cambio de pendiente).
+- **Tabla resumen (`tab_comparacion_r`):** concentra en una sola vista los 11 modelos estimados dentro del workfile.
 
-En **`M2b_desest`**, ninguna prueba diagnóstica rechaza la hipótesis nula favorable (`BG(1)` y `BG(4)` indican ausencia de autocorrelación hasta 4 trimestres; `BP` no rechaza homocedasticidad; `JB` no rechaza normalidad; `RESET` no rechaza linealidad; `VIF = 1,63` descarta colinealidad) y la única observación que supera $4/N$ en distancia de Cook es `2021T1`.
+### Gráficos (`graf_`) y recorrido rápido para mostrar en vivo
 
-```{r g-rob-tbl}
-t_r <- bind_rows(
-  rob %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_HAC = se_hac, p_HAC = p_hac, R2_aj = r2_adj),
-  flei %>% filter(grepl("Replica", especificacion)) %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_HAC = se_hac, p_HAC = p_hac, R2_aj = r2_adj)
-) %>%
-  mutate(across(c(Est, EE_HAC, R2_aj), ~ fmt(.x, 4)), p_HAC = fmtp(p_HAC))
+Dentro del workfile también quedaron guardados tres gráficos: `graf_pib_desest` (evolución del PIB desestacionalizado), `graf_desempleo` (tasa de desocupación con el corte visible en 2015T4-2016T1) y `graf_dispersion_okun` (nube de puntos entre crecimiento del PIB y cambio del desempleo con la recta negativa). Para mostrar lo central en cuatro clics: abrir `okun_argentina_2004_2023.wf1`, mostrar `graf_dispersion_okun`, abrir `eq_m2b_desest_white` (y `eq_m2b_desest_ols`), repasar `tab_diag_white` y los demás `tab_diag_*`, y cerrar con `tab_wald_asym`.
 
-render_tbl(t_r, "Análisis de sensibilidad, submuestras y réplica exacta de Fleisman (2025).",
-           c("Especificación", "N", "Est.", "EE HAC", "p (HAC)", "R² aj."),
-           widths = c("7.2cm", "0.8cm", "1.6cm", "1.6cm", "1.6cm", "1.4cm"), font_sz = 7.5)
-```
-
-Tres resultados clave del análisis de sensibilidad:
-1. **Réplica exacta de Fleisman (`2005T1–2021T2`, $N=66$):** Al aplicar exactamente su media móvil recursiva de 4 trimestres y errores `HC1`, obtenemos **$\hat{\beta} = -0{,}1066$** ($\text{EE}_{\text{HC1}} = 0{,}0254$, $R^2 = 0{,}5280$), replicando al tercer decimal el `-0,107***` (`0,0252`, `0,527`) reportado en su tesis.
-2. **Estabilidad frente a COVID-19, reservas INDEC y quiebre:** Al excluir `2020T2–2020T3` ($N=74$) da `-0,1106`; en la submuestra limpia `2016T3–2023T4` ($N=30$, libre de reservas 2007–2015 y de huecos) da `-0,1150` ($p < 0{,}001$); y el test ex ante de **Chow en `2016T3`** no detecta quiebre estructural ($F_{\text{HAC}} = `r fmt(chow$f_hac, 3)`$, $p = `r fmt(chow$p_hac, 3)`$).
-3. **¿Por qué descartamos el modelo dinámico `M4` (ARDL 1,1)?** Al incluir $g_{t-1}^{\text{desest}}$ y $\Delta u_{t-1}$ respetando el calendario ($N=74$), los rezagos no son conjuntamente significativos al 5% ($p_{\text{Wald}} = `r fmt(m4_d$wald_dinamica_p, 3)`$; efecto inmediato `-0,1027` y efecto acumulado de largo plazo `-0,1255`). Como `M2b_desest` ya está libre de autocorrelación residual, se retiene el modelo estático por **parsimonia**.
-
-## Verificación cruzada en EViews 12
-Todo el trabajo fue replicado directamente en **EViews 12 (64-bit)** mediante el script `okun_argentina.prg`, generando el workfile real `okun_argentina_2004_2023.wf1`. La Tabla 5 muestra la comparación exacta entre ambos programas:
-
-```{r g-ev-tbl}
-ev_t <- cmp_ev %>%
-  select(Modelo = modelo, Tipo_EE = tipo_ee, N = n, Est_EViews = estimacion, Est_R = r_est,
-         Diff_Est = diff_est, EE_EViews = se, EE_R = r_se) %>%
-  mutate(Est_EViews = fmt(Est_EViews, 6), Est_R = fmt(Est_R, 6),
-         Diff_Est = formatC(Diff_Est, format = "e", digits = 2),
-         EE_EViews = fmt(EE_EViews, 4),
-         EE_R = ifelse(is.na(EE_R), "—", fmt(EE_R, 4)))
-
-render_tbl(ev_t, "Verificación cruzada numérica entre EViews 12 y R.",
-           c("Modelo", "Tipo EE", "N", "Est. EViews", "Est. R", "|Diff|", "EE EViews", "EE R"),
-           widths = c("2.7cm", "1.6cm", "0.7cm", "1.8cm", "1.8cm", "1.5cm", "1.5cm", "1.5cm"), font_sz = 7.5)
-```
-
-Como se observa, **todas las estimaciones puntuales, $N$, $R^2$ y errores OLS/White (`HC1`) coinciden hasta el sexto decimal** (diferencia máxima $< 5 \times 10^{-7}$). Las variaciones mínimas en los errores `HAC (bw=4)` (máximo `0,00089`, p. ej. `0,0180` en EViews vs. `0,0185` en R) obedecen al tratamiento interno de EViews sobre los huecos muestrales frente al kernel estrictamente calendarizado de R, sin alterar ninguna conclusión.
-
-# Limitaciones honestas y guía de 10 preguntas difíciles en la defensa
-
-## Cinco limitaciones que debés reconocer antes que te las marquen
-1. **No causalidad / simultaneidad:** MCO estima una asociación contemporánea condicional, sujeta a posible endogeneidad simultánea y variables omitidas (productividad, salarios reales, políticas activas).
-2. **Cobertura geográfica urbana:** La EPH cubre 28 aglomerados hasta `2006T2` y 31 desde `2006T3`, no el total nacional rural.
-3. **Calidad histórica `2007T2–2015T4` y hueco `2015T4–2016T1`:** Las reservas metodológicas oficiales del INDEC afectan la comparabilidad de nivel del tramo medio, aunque la submuestra limpia `2016T3–2023T4` confirma la pendiente.
-4. **Distorsión operativa `2020T2`:** La pandemia mezcló caída real del producto con encuesta telefónica, menor tasa de respuesta y caída de la PEA (desempleados que dejaron de buscar empleo).
-5. **Enfoque estrictamente agregado:** No captura heterogeneidad sectorial (que en Fleisman mostró mayor sensibilidad en Construcción y Hotelería que en Administración Pública).
-
-## Respuestas modelo a 10 preguntas clásicas de una profesora de Econometría
-1. ***"¿Por qué no mantuvieron el VAR del borrador 2024?"***  
-   Porque ni el borrador ni `tia 2.pdf` permitían reconstruir especificaciones ni muestras coherentes, el programa de TIA II (211) no exige VAR, y la literatura base (Fleisman, 2025; Magariños, 2018) muestra que MCO en primeras diferencias es más parsimonioso (70 grados de libertad) y pasa todos los diagnósticos sin necesidad de rezagos dinámicos ($p_{\text{Wald}} = 0{,}092$ en `M4`).
-2. ***"¿Por qué 80 observaciones (76 en regresión) son suficientes?"***  
-   Son 20 años completos de la única serie oficial trimestral homogénea base 2004 (`2004T1–2023T4`). Es una muestra mayor que la de Okun (1962), Fleisman (2025, $N=66$), Magariños (2018, $N=66$), Gulli ($N=55$) y Zanin (2021, $N \approx 23$), con más de 12 observaciones por parámetro estimado.
-3. ***"¿Por qué dejaron `2015T3` en la muestra principal si Fleisman declaró faltantes `2015T3–2016T1`?"***  
-   Porque verificamos en la serie oficial publicada del INDEC/SSPM que `2015T3` (`5,9%`) sí fue difundido y los trimestres ausentes son `2015T4–2016T1` (por lo que también se excluye la diferencia `2016T2`). De todas formas, probamos la sensibilidad excluyendo también `2015T3` ($N=75$) y la pendiente casi no cambia (`-0,0619` vs. `-0,0604`).
-4. ***"¿Por qué usan PIB desestacionalizado pero dejan dummies trimestrales?"***  
-   Porque la variable dependiente $\Delta u_t$ proviene de la EPH **sin desestacionalizar**, por lo que mantiene estacionalidad propia en `T2–T4` respecto de `T1` (`-1,09` a `-1,46 p.p.`, todas significativas). Quitar las dummies dejaría estacionalidad en los residuos.
-5. ***"¿Por qué `M3` (asimetría) usa PIB desestacionalizado?"***  
-   Porque si definimos $\mathbf{1}(g_t < 0)$ sobre el PIB original, cada tercer trimestre (`T3`, caída post-cosecha de `T2`) quedaría clasificado como "contracción" aunque la economía esté creciendo en términos cíclicos. El PIB desestacionalizado aísla contracciones genuinas.
-6. ***"¿Por qué reportan `HC1` y no `HC3` cuando incluyen `d_covid`?"***  
-   Porque una dummy de impulso unitaria en una sola observación (`2020T2`) produce *leverage* $h_{62} = 1$, haciendo indefinido el divisor $(1 - h_{62})^2 = 0$ de `HC3`. `HC1` coincide exactamente con el estimador robusto de White en EViews y Stata.
-7. ***"¿No es hacer trampa poner una dummy en `2020T2` para arreglar los tests?"***  
-   No: fue preespecificada por el shock ASPO y el cambio operativo de encuesta documentado por el propio INDEC (noviembre 2020), y demostramos que al **eliminar directamente `2020T2` y el rebote `2020T3`** ($N=74$), la pendiente sigue siendo `-0,111` ($p < 0{,}001$).
-8. ***"¿Por qué cambia en `0,0005` el error HAC entre R (`0,0185`) y EViews (`0,0180`)?"***  
-   Porque R usa nuestra matriz HAC calendarizada según la distancia real en el calendario (no tratando `2015T3` y `2016T3` como consecutivos), mientras EViews calcula su matriz sobre las observaciones activas de la muestra. La diferencia es inferior al milésimo de punto porcentual y no cambia ningún resultado.
-9. ***"Si $R^2_{\text{aj}} = 0{,}646$, ¿el PIB explica el 65% del desempleo?"***  
-   Cuidado: explica el 64,6% de la varianza de los **cambios trimestrales** $\Delta u_t$, incluyendo el patrón estacional y el pulso de `2020T2`. Además, el no rechazo de tests diagnósticos (`BG`, `BP`, `JB`, `RESET`) no "prueba" que los supuestos se cumplan en la población, sino que no hay evidencia para rechazarlos.
-10. ***"¿Cómo interpretan el umbral de crecimiento compatible con $\Delta u = 0$?"***  
-    La fórmula $-\hat{\alpha}/\hat{\beta}$ en `M2b_desest` evalúa el intercepto condicionado al trimestre de referencia (`T1`, estacionalmente contractivo para el empleo), por lo que no debe interpretarse como crecimiento anual requerido ni confundirse con la regla aritmética $1/|\hat{\beta}|$ (que indicaría cuántos puntos adicionales de crecimiento serían necesarios, en promedio lineal, por cada punto de caída del desempleo).
-
-# Referencias {.unnumbered}
+## Referencias {.unnumbered}
 
 ::: {#refs}
 :::

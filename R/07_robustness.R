@@ -11,22 +11,21 @@ suppressPackageStartupMessages({
 
 cat("=== [07_robustness.R] Ejecutando análisis de robustez y sensibilidad ===\n")
 
-saved <- readRDS("outputs/models/modelos_principales.rds")
-vcov_calendar_hac <- saved$vcov_calendar_hac
 df <- read.csv("data/processed/okun_argentina_trimestral.csv", stringsAsFactors = FALSE) %>%
   mutate(trim_f = factor(trimestre, levels = 1:4, labels = c("T1", "T2", "T3", "T4")))
 df_imp <- read.csv("data/processed/okun_argentina_imputado_fleisman.csv", stringsAsFactors = FALSE) %>%
   mutate(trim_f = factor(trimestre, levels = 1:4, labels = c("T1", "T2", "T3", "T4")))
 
-fit_extract <- function(mod, label, var_name, t_idx) {
+fit_extract <- function(mod, label, var_name) {
+  V_ols <- vcov(mod)
   V_hc1 <- vcovHC(mod, type = "HC1")
-  V_hac <- vcov_calendar_hac(mod, t_idx, lag = 4L, adjust = TRUE)
+  ct_ols <- coeftest(mod, vcov. = V_ols)
   ct_hc1 <- coeftest(mod, vcov. = V_hc1)
-  ct_hac <- coeftest(mod, vcov. = V_hac)
-  est <- ct_hac[var_name, 1]
+  est <- ct_hc1[var_name, 1]
+  se_ols <- ct_ols[var_name, 2]
+  p_ols <- ct_ols[var_name, 4]
   se_hc1 <- ct_hc1[var_name, 2]
-  se_hac <- ct_hac[var_name, 2]
-  p_hac <- ct_hac[var_name, 4]
+  p_hc1 <- ct_hc1[var_name, 4]
   t_crit <- qt(0.975, df = df.residual(mod))
   s <- summary(mod)
   data.frame(
@@ -34,11 +33,12 @@ fit_extract <- function(mod, label, var_name, t_idx) {
     variable = var_name,
     n = nobs(mod),
     estimacion = unname(est),
+    se_ols = unname(se_ols),
+    p_ols = unname(p_ols),
     se_hc1 = unname(se_hc1),
-    se_hac = unname(se_hac),
-    p_hac = unname(p_hac),
-    ic95_hac_inf = unname(est - t_crit * se_hac),
-    ic95_hac_sup = unname(est + t_crit * se_hac),
+    p_hc1 = unname(p_hc1),
+    ic95_hc1_inf = unname(est - t_crit * se_hc1),
+    ic95_hc1_sup = unname(est + t_crit * se_hc1),
     r2 = s$r.squared,
     r2_adj = s$adj.r.squared,
     stringsAsFactors = FALSE
@@ -49,35 +49,35 @@ rob_rows <- list()
 
 # Base M2a, M2b, M2b_desest para referencia
 d_obs <- df %>% filter(flag_valido)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f, data = d_obs), "Base M2a (PIB orig., N=76)", "g_pib", d_obs$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_obs), "Base M2b (PIB orig. + COVID, N=76)", "g_pib", d_obs$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_obs), "Base M2b_desest (PIB desest. + COVID, N=76)", "g_pib_desest", d_obs$t_idx)
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f, data = d_obs), "Base M2a (PIB orig., N=76)", "g_pib")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_obs), "Base M2b (PIB orig. + COVID, N=76)", "g_pib")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_obs), "Base M2b_desest (PIB desest. + COVID, N=76)", "g_pib_desest")
 
 # S1: Exclusion COVID (sin 2020T2; sin 2020T2-2020T3)
 d_no_t2 <- d_obs %>% filter(periodo != "2020T2")
 d_no_cov <- d_obs %>% filter(flag_valido_sin_covid)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f, data = d_no_t2), "S1a: PIB orig. sin 2020T2", "g_pib", d_no_t2$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f, data = d_no_cov), "S1b: PIB orig. sin 2020T2-T3", "g_pib", d_no_cov$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f, data = d_no_cov), "S1c: PIB desest. sin 2020T2-T3", "g_pib_desest", d_no_cov$t_idx)
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f, data = d_no_t2), "S1a: PIB orig. sin 2020T2", "g_pib")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f, data = d_no_cov), "S1b: PIB orig. sin 2020T2-T3", "g_pib")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f, data = d_no_cov), "S1c: PIB desest. sin 2020T2-T3", "g_pib_desest")
 
 # S2: Politica de faltantes (sin 2015T3 vs imputado Fleisman 4T MA)
 d_no_15t3 <- df %>% filter(flag_valido_sin_2015T3)
 d_imp <- df_imp %>% filter(flag_valido)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_no_15t3), "S2a: Obs. excluyendo también 2015T3", "g_pib", d_no_15t3$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_imp), "S2b: Imputado Fleisman 4T MA + COVID", "g_pib", d_imp$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_imp), "S2c: Imputado 4T MA (PIB desest. + COVID)", "g_pib_desest", d_imp$t_idx)
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_no_15t3), "S2a: Obs. excluyendo también 2015T3", "g_pib")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_imp), "S2b: Imputado Fleisman 4T MA + COVID", "g_pib")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_imp), "S2c: Imputado 4T MA (PIB desest. + COVID)", "g_pib_desest")
 
 # S3: Submuestras (post-2016 limpia y 31 aglomerados desde 2006T4)
 d_post16 <- d_obs %>% filter(periodo >= "2016T3")
 d_post16_nocov <- d_post16 %>% filter(!(periodo %in% c("2020T2", "2020T3")))
 d_31agl <- d_obs %>% filter(periodo >= "2006T4")
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_post16), "S3a: Submuestra limpia 2016T3-2023T4 (PIB orig.)", "g_pib", d_post16$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_post16), "S3b: Submuestra limpia 2016T3-2023T4 (PIB desest.)", "g_pib_desest", d_post16$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f, data = d_post16_nocov), "S3c: Submuestra 2016T3-2023T4 sin 2020T2-T3", "g_pib_desest", d_post16_nocov$t_idx)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_31agl), "S3d: Cobertura 31 aglom. 2006T4-2023T4 (PIB desest.)", "g_pib_desest", d_31agl$t_idx)
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib + trim_f + d_covid, data = d_post16), "S3a: Submuestra limpia 2016T3-2023T4 (PIB orig.)", "g_pib")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_post16), "S3b: Submuestra limpia 2016T3-2023T4 (PIB desest.)", "g_pib_desest")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f, data = d_post16_nocov), "S3c: Submuestra 2016T3-2023T4 sin 2020T2-T3", "g_pib_desest")
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_desest + trim_f + d_covid, data = d_31agl), "S3d: Cobertura 31 aglom. 2006T4-2023T4 (PIB desest.)", "g_pib_desest")
 
-# S4: Crecimiento interanual (advirtiendo autocorrelacion por solapamiento)
-rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_ia + trim_f + d_covid, data = d_obs %>% filter(!is.na(g_pib_ia))), "S4: Crecimiento interanual PIB orig. (HAC)", "g_pib_ia", (d_obs %>% filter(!is.na(g_pib_ia)))$t_idx)
+# S4: Crecimiento interanual
+rob_rows[[length(rob_rows) + 1L]] <- fit_extract(lm(delta_u ~ g_pib_ia + trim_f + d_covid, data = d_obs %>% filter(!is.na(g_pib_ia))), "S4: Crecimiento interanual PIB orig.", "g_pib_ia")
 
 rob_tbl <- bind_rows(rob_rows)
 write.csv(rob_tbl, "outputs/tables/robustez_sensibilidad.csv", row.names = FALSE)
@@ -90,24 +90,28 @@ m_fl_obs <- lm(delta_u ~ g_pib + trim_f, data = d_fl_obs)
 m_fl_cov <- lm(delta_u ~ g_pib + trim_f + d_covid, data = d_fl_imp)
 
 rep_tbl <- bind_rows(
-  fit_extract(m_fl_imp, "Replica Fleisman (2005T1-2021T2, imputado 4T MA, sin COVID)", "g_pib", d_fl_imp$t_idx),
-  fit_extract(m_fl_obs, "Ventana Fleisman solo observados (2005T1-2021T2, N=63)", "g_pib", d_fl_obs$t_idx),
-  fit_extract(m_fl_cov, "Ventana Fleisman imputado + d_covid (2005T1-2021T2)", "g_pib", d_fl_imp$t_idx)
+  fit_extract(m_fl_imp, "Replica Fleisman (2005T1-2021T2, imputado 4T MA, sin COVID)", "g_pib"),
+  fit_extract(m_fl_obs, "Ventana Fleisman solo observados (2005T1-2021T2, N=63)", "g_pib"),
+  fit_extract(m_fl_cov, "Ventana Fleisman imputado + d_covid (2005T1-2021T2)", "g_pib")
 )
 write.csv(rep_tbl, "outputs/tables/replicacion_fleisman.csv", row.names = FALSE)
 
 # S6: Prueba ex ante de quiebre estructural (2016T3: reinicio EPH / post-2015)
 d_obs <- d_obs %>% mutate(d_post16 = ifelse(periodo >= "2016T3", 1L, 0L))
 m_chow <- lm(delta_u ~ g_pib_desest * d_post16 + trim_f + d_covid, data = d_obs)
-V_chow_hac <- vcov_calendar_hac(m_chow, d_obs$t_idx, lag = 4L, adjust = TRUE)
-w_chow <- linearHypothesis(m_chow, c("d_post16 = 0", "g_pib_desest:d_post16 = 0"), vcov. = V_chow_hac, test = "F")
+V_chow_ols <- vcov(m_chow)
+V_chow_hc1 <- vcovHC(m_chow, type = "HC1")
+w_chow_ols <- linearHypothesis(m_chow, c("d_post16 = 0", "g_pib_desest:d_post16 = 0"), vcov. = V_chow_ols, test = "F")
+w_chow_hc1 <- linearHypothesis(m_chow, c("d_post16 = 0", "g_pib_desest:d_post16 = 0"), vcov. = V_chow_hc1, test = "F")
 chow_df <- data.frame(
   punto_quiebre = "2016T3 (reinicio EPH / post-2015)",
   modelo_base = "M2b_desest",
-  f_hac = w_chow$F[2],
-  df1 = w_chow$Df[2],
-  df2 = w_chow$Res.Df[2],
-  p_hac = w_chow$`Pr(>F)`[2],
+  f_ols = w_chow_ols$F[2],
+  p_ols = w_chow_ols$`Pr(>F)`[2],
+  f_hc1 = w_chow_hc1$F[2],
+  df1 = w_chow_hc1$Df[2],
+  df2 = w_chow_hc1$Res.Df[2],
+  p_hc1 = w_chow_hc1$`Pr(>F)`[2],
   cambio_pendiente = unname(coef(m_chow)["g_pib_desest:d_post16"]),
   n = nobs(m_chow),
   stringsAsFactors = FALSE
@@ -126,12 +130,12 @@ df_dyn <- df %>%
 m4_orig <- lm(delta_u ~ g_pib + lag_g_pib + lag_delta_u + trim_f + d_covid, data = df_dyn)
 m4_desest <- lm(delta_u ~ g_pib_desest + lag_g_desest + lag_delta_u + trim_f + d_covid, data = df_dyn)
 
-extract_m4 <- function(mod, name, g0, g1, t_idx) {
-  V_hac <- vcov_calendar_hac(mod, t_idx, lag = 4L, adjust = TRUE)
-  ct <- coeftest(mod, vcov. = V_hac)
+extract_m4 <- function(mod, name, g0, g1) {
+  V_hc1 <- vcovHC(mod, type = "HC1")
+  ct <- coeftest(mod, vcov. = V_hc1)
   s <- summary(mod)
-  dm_lr <- deltaMethod(mod, paste0("(`", g0, "` + `", g1, "`) / (1 - `lag_delta_u`)"), vcov. = V_hac)
-  w_dyn <- linearHypothesis(mod, c(paste0(g1, " = 0"), "lag_delta_u = 0"), vcov. = V_hac, test = "F")
+  dm_lr <- deltaMethod(mod, paste0("(`", g0, "` + `", g1, "`) / (1 - `lag_delta_u`)"), vcov. = V_hc1)
+  w_dyn <- linearHypothesis(mod, c(paste0(g1, " = 0"), "lag_delta_u = 0"), vcov. = V_hc1, test = "F")
   data.frame(
     modelo = name,
     n = nobs(mod),
@@ -142,7 +146,7 @@ extract_m4 <- function(mod, name, g0, g1, t_idx) {
     phi_rezago_du = unname(ct["lag_delta_u", 1]),
     p_phi = unname(ct["lag_delta_u", 4]),
     efecto_acumulado = unname(dm_lr$Estimate),
-    se_acumulado_hac = unname(dm_lr$SE),
+    se_acumulado_hc1 = unname(dm_lr$SE),
     ic95_acum_inf = unname(dm_lr$`2.5 %`),
     ic95_acum_sup = unname(dm_lr$`97.5 %`),
     wald_dinamica_f = w_dyn$F[2],
@@ -154,8 +158,8 @@ extract_m4 <- function(mod, name, g0, g1, t_idx) {
 }
 
 m4_tbl <- bind_rows(
-  extract_m4(m4_orig, "M4 (PIB original)", "g_pib", "lag_g_pib", df_dyn$t_idx),
-  extract_m4(m4_desest, "M4_desest (PIB desest.)", "g_pib_desest", "lag_g_desest", df_dyn$t_idx)
+  extract_m4(m4_orig, "M4 (PIB original)", "g_pib", "lag_g_pib"),
+  extract_m4(m4_desest, "M4_desest (PIB desest.)", "g_pib_desest", "lag_g_desest")
 )
 write.csv(m4_tbl, "outputs/tables/modelo_dinamico_m4.csv", row.names = FALSE)
 
@@ -167,11 +171,11 @@ plot_rob <- rob_tbl %>%
 fig5 <- ggplot(plot_rob, aes(x = estimacion, y = especificacion)) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "firebrick") +
   geom_vline(xintercept = -0.107, linetype = "dotted", color = "gray40") +
-  geom_errorbar(aes(xmin = ic95_hac_inf, xmax = ic95_hac_sup), orientation = "y", width = 0.25, color = "#1b4f72", linewidth = 0.7) +
+  geom_errorbar(aes(xmin = ic95_hc1_inf, xmax = ic95_hc1_sup), orientation = "y", width = 0.25, color = "#1b4f72", linewidth = 0.7) +
   geom_point(color = "#1b4f72", size = 2.4) +
   labs(
     title = "Sensibilidad del coeficiente de Okun ante especificaciones y muestras",
-    subtitle = "Estimación puntual e intervalo de confianza al 95% (HAC calendarizados, L=4)",
+    subtitle = "Estimación puntual e intervalo de confianza al 95% (errores robustos de White, HC1)",
     x = "Coeficiente estimado (p.p. en cambio de desocupación por +1% en PIB)",
     y = NULL,
     caption = "Fuente: elaboración propia con datos de INDEC (2004T2–2023T4).\nLínea punteada: referencia agregada de Fleisman (2025) = -0,107."

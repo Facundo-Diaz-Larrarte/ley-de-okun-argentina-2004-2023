@@ -1,5 +1,5 @@
 ' okun_argentina.prg - Estimacion completa Ley de Okun Argentina (2004Q1-2023Q4) en EViews 12
-' Replicacion exacta del flujo en R (Fleisman 2025 + Magarinos 2018)
+' Replicacion exacta del flujo en R (OLS + errores robustos de White + Test de White)
 
 mode quiet
 logmode +all
@@ -40,41 +40,41 @@ freeze(tab_adf_du_segb) delta_u.uroot(adf, none, info=sic, maxlag=4)
 smpl 2004q2 2023q4
 
 equation eq_m1_ols.ls delta_u c g_pib
-equation eq_m1_hac.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib
+equation eq_m1_white.ls(cov=white) delta_u c g_pib
 
 equation eq_m2a_ols.ls delta_u c g_pib d_t2 d_t3 d_t4
-equation eq_m2a_hac.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib d_t2 d_t3 d_t4
+equation eq_m2a_white.ls(cov=white) delta_u c g_pib d_t2 d_t3 d_t4
 
-equation eq_m2b_hc1.ls(cov=white) delta_u c g_pib d_t2 d_t3 d_t4 d_covid
-equation eq_m2b_hac.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib d_t2 d_t3 d_t4 d_covid
+equation eq_m2b_ols.ls delta_u c g_pib d_t2 d_t3 d_t4 d_covid
+equation eq_m2b_white.ls(cov=white) delta_u c g_pib d_t2 d_t3 d_t4 d_covid
 
 equation eq_m2b_desest_ols.ls delta_u c g_pib_desest d_t2 d_t3 d_t4 d_covid
-equation eq_m2b_desest_hc1.ls(cov=white) delta_u c g_pib_desest d_t2 d_t3 d_t4 d_covid
-equation eq_m2b_desest_hac.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib_desest d_t2 d_t3 d_t4 d_covid
+equation eq_m2b_desest_white.ls(cov=white) delta_u c g_pib_desest d_t2 d_t3 d_t4 d_covid
 
-equation eq_m3_asym_hac.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pos_desest g_neg_desest d_t2 d_t3 d_t4 d_covid
-freeze(tab_wald_asym) eq_m3_asym_hac.wald c(2)=c(3)
+equation eq_m3_asym_white.ls(cov=white) delta_u c g_pos_desest g_neg_desest d_t2 d_t3 d_t4 d_covid
+freeze(tab_wald_asym) eq_m3_asym_white.wald c(2)=c(3)
 
 ' 5. Diagnosticos sobre modelo principal M2b_desest
 freeze(tab_diag_bg1) eq_m2b_desest_ols.auto(1)
 freeze(tab_diag_bg4) eq_m2b_desest_ols.auto(4)
 freeze(tab_diag_bp) eq_m2b_desest_ols.hettest(type=bpg) c g_pib_desest d_t2 d_t3 d_t4 d_covid
+freeze(tab_diag_white) eq_m2b_desest_ols.hettest(type=white)
 freeze(tab_diag_jb) eq_m2b_desest_ols.hist
 freeze(tab_diag_reset) eq_m2b_desest_ols.reset(2)
 freeze(tab_diag_vif) eq_m2b_desest_ols.varinf
 
 ' 6. Sensibilidad, estabilidad, dinamica M4 y replica Fleisman
-equation eq_m4_dyn_hac.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib_desest g_pib_desest(-1) delta_u(-1) d_t2 d_t3 d_t4 d_covid
-freeze(tab_wald_m4) eq_m4_dyn_hac.wald c(3)=0, c(4)=0
+equation eq_m4_dyn_white.ls(cov=white) delta_u c g_pib_desest g_pib_desest(-1) delta_u(-1) d_t2 d_t3 d_t4 d_covid
+freeze(tab_wald_m4) eq_m4_dyn_white.wald c(3)=0, c(4)=0
 
-equation eq_chow_2016t3.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib_desest d_post16 g_pib_desest*d_post16 d_t2 d_t3 d_t4 d_covid
+equation eq_chow_2016t3.ls(cov=white) delta_u c g_pib_desest d_post16 g_pib_desest*d_post16 d_t2 d_t3 d_t4 d_covid
 freeze(tab_wald_chow) eq_chow_2016t3.wald c(3)=0, c(4)=0
 
 smpl 2004q2 2020q1 2020q4 2023q4
-equation eq_s1c_sin_covid.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib_desest d_t2 d_t3 d_t4
+equation eq_s1c_sin_covid.ls(cov=white) delta_u c g_pib_desest d_t2 d_t3 d_t4
 
 smpl 2016q3 2023q4
-equation eq_s3b_post2016.ls(cov=hac, covkern=bartlett, covbw=4) delta_u c g_pib_desest d_t2 d_t3 d_t4 d_covid
+equation eq_s3b_post2016.ls(cov=white) delta_u c g_pib_desest d_t2 d_t3 d_t4 d_covid
 
 smpl 2005q1 2021q2
 equation eq_replica_fleisman.ls(cov=white) delta_u_imp c g_pib d_t2 d_t3 d_t4
@@ -113,53 +113,53 @@ tab_comparacion_r(3,5) = eq_m2a_ols.@r2
 tab_comparacion_r(3,6) = eq_m2a_ols.@rbar2
 tab_comparacion_r(3,7) = eq_m2a_ols.@regobs
 
-tab_comparacion_r(4,1) = "M2b_HC1"
+tab_comparacion_r(4,1) = "M2b_White"
 tab_comparacion_r(4,2) = "g_pib"
-tab_comparacion_r(4,3) = eq_m2b_hc1.@coefs(2)
-tab_comparacion_r(4,4) = eq_m2b_hc1.@stderrs(2)
-tab_comparacion_r(4,5) = eq_m2b_hc1.@r2
-tab_comparacion_r(4,6) = eq_m2b_hc1.@rbar2
-tab_comparacion_r(4,7) = eq_m2b_hc1.@regobs
+tab_comparacion_r(4,3) = eq_m2b_white.@coefs(2)
+tab_comparacion_r(4,4) = eq_m2b_white.@stderrs(2)
+tab_comparacion_r(4,5) = eq_m2b_white.@r2
+tab_comparacion_r(4,6) = eq_m2b_white.@rbar2
+tab_comparacion_r(4,7) = eq_m2b_white.@regobs
 
-tab_comparacion_r(5,1) = "M2b_desest_HC1"
+tab_comparacion_r(5,1) = "M2b_desest_OLS"
 tab_comparacion_r(5,2) = "g_pib_desest"
-tab_comparacion_r(5,3) = eq_m2b_desest_hc1.@coefs(2)
-tab_comparacion_r(5,4) = eq_m2b_desest_hc1.@stderrs(2)
-tab_comparacion_r(5,5) = eq_m2b_desest_hc1.@r2
-tab_comparacion_r(5,6) = eq_m2b_desest_hc1.@rbar2
-tab_comparacion_r(5,7) = eq_m2b_desest_hc1.@regobs
+tab_comparacion_r(5,3) = eq_m2b_desest_ols.@coefs(2)
+tab_comparacion_r(5,4) = eq_m2b_desest_ols.@stderrs(2)
+tab_comparacion_r(5,5) = eq_m2b_desest_ols.@r2
+tab_comparacion_r(5,6) = eq_m2b_desest_ols.@rbar2
+tab_comparacion_r(5,7) = eq_m2b_desest_ols.@regobs
 
-tab_comparacion_r(6,1) = "M2b_desest_HAC"
+tab_comparacion_r(6,1) = "M2b_desest_White"
 tab_comparacion_r(6,2) = "g_pib_desest"
-tab_comparacion_r(6,3) = eq_m2b_desest_hac.@coefs(2)
-tab_comparacion_r(6,4) = eq_m2b_desest_hac.@stderrs(2)
-tab_comparacion_r(6,5) = eq_m2b_desest_hac.@r2
-tab_comparacion_r(6,6) = eq_m2b_desest_hac.@rbar2
-tab_comparacion_r(6,7) = eq_m2b_desest_hac.@regobs
+tab_comparacion_r(6,3) = eq_m2b_desest_white.@coefs(2)
+tab_comparacion_r(6,4) = eq_m2b_desest_white.@stderrs(2)
+tab_comparacion_r(6,5) = eq_m2b_desest_white.@r2
+tab_comparacion_r(6,6) = eq_m2b_desest_white.@rbar2
+tab_comparacion_r(6,7) = eq_m2b_desest_white.@regobs
 
-tab_comparacion_r(7,1) = "M3_pos_HAC"
+tab_comparacion_r(7,1) = "M3_pos_White"
 tab_comparacion_r(7,2) = "g_pos_desest"
-tab_comparacion_r(7,3) = eq_m3_asym_hac.@coefs(2)
-tab_comparacion_r(7,4) = eq_m3_asym_hac.@stderrs(2)
-tab_comparacion_r(7,5) = eq_m3_asym_hac.@r2
-tab_comparacion_r(7,6) = eq_m3_asym_hac.@rbar2
-tab_comparacion_r(7,7) = eq_m3_asym_hac.@regobs
+tab_comparacion_r(7,3) = eq_m3_asym_white.@coefs(2)
+tab_comparacion_r(7,4) = eq_m3_asym_white.@stderrs(2)
+tab_comparacion_r(7,5) = eq_m3_asym_white.@r2
+tab_comparacion_r(7,6) = eq_m3_asym_white.@rbar2
+tab_comparacion_r(7,7) = eq_m3_asym_white.@regobs
 
-tab_comparacion_r(8,1) = "M3_neg_HAC"
+tab_comparacion_r(8,1) = "M3_neg_White"
 tab_comparacion_r(8,2) = "g_neg_desest"
-tab_comparacion_r(8,3) = eq_m3_asym_hac.@coefs(3)
-tab_comparacion_r(8,4) = eq_m3_asym_hac.@stderrs(3)
-tab_comparacion_r(8,5) = eq_m3_asym_hac.@r2
-tab_comparacion_r(8,6) = eq_m3_asym_hac.@rbar2
-tab_comparacion_r(8,7) = eq_m3_asym_hac.@regobs
+tab_comparacion_r(8,3) = eq_m3_asym_white.@coefs(3)
+tab_comparacion_r(8,4) = eq_m3_asym_white.@stderrs(3)
+tab_comparacion_r(8,5) = eq_m3_asym_white.@r2
+tab_comparacion_r(8,6) = eq_m3_asym_white.@rbar2
+tab_comparacion_r(8,7) = eq_m3_asym_white.@regobs
 
 tab_comparacion_r(9,1) = "M4_desest_beta0"
 tab_comparacion_r(9,2) = "g_pib_desest"
-tab_comparacion_r(9,3) = eq_m4_dyn_hac.@coefs(2)
-tab_comparacion_r(9,4) = eq_m4_dyn_hac.@stderrs(2)
-tab_comparacion_r(9,5) = eq_m4_dyn_hac.@r2
-tab_comparacion_r(9,6) = eq_m4_dyn_hac.@rbar2
-tab_comparacion_r(9,7) = eq_m4_dyn_hac.@regobs
+tab_comparacion_r(9,3) = eq_m4_dyn_white.@coefs(2)
+tab_comparacion_r(9,4) = eq_m4_dyn_white.@stderrs(2)
+tab_comparacion_r(9,5) = eq_m4_dyn_white.@r2
+tab_comparacion_r(9,6) = eq_m4_dyn_white.@rbar2
+tab_comparacion_r(9,7) = eq_m4_dyn_white.@regobs
 
 tab_comparacion_r(10,1) = "S1c_sin_covid"
 tab_comparacion_r(10,2) = "g_pib_desest"

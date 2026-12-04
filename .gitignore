@@ -21,3 +21,5 @@ report/*_files/
 .DS_Store
 Thumbs.db
 *.~f1
+
+*.wf1_Snapshots/

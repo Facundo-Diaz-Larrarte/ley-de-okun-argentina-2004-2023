@@ -1,2 +1,2 @@
-"punto_quiebre","modelo_base","f_hac","df1","df2","p_hac","cambio_pendiente","n"
-"2016T3 (reinicio EPH / post-2015)","M2b_desest",0.537561723160101,2,68,0.586632691180437,-0.0404768482764145,76
+"punto_quiebre","modelo_base","f_ols","p_ols","f_hc1","df1","df2","p_hc1","cambio_pendiente","n"
+"2016T3 (reinicio EPH / post-2015)","M2b_desest",0.469992329184481,0.627022073011133,0.40774065297098,2,68,0.666766655112503,-0.0404768482764145,76

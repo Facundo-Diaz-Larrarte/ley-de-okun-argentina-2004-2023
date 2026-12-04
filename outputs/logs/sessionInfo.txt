@@ -1,4 +1,4 @@
-Fecha de ejecución: 2026-12-02 10:51:23 -03 
+Fecha de ejecución: 2026-12-04 13:54:07 -03 
 
 R version 4.6.2 (2026-10-29 ucrt)
 Platform: x86_64-w64-mingw32/x64

@@ -89,13 +89,13 @@ kable(st_tbl, format = "latex", booktabs = TRUE, digits = 3,
 ![Gráficos diagnósticos de residuos para el modelo principal M2b_desest.](../outputs/figures/fig_diagnosticos_residuos.pdf){width=90%}
 
 ```{r a4_rob}
-kable(res$robustez %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_HC1 = se_hc1, EE_HAC = se_hac, p_HAC = p_hac, R2_aj = r2_adj),
+kable(res$robustez %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_OLS = se_ols, EE_White = se_hc1, p_White = p_hc1, R2_aj = r2_adj),
       format = "latex", booktabs = TRUE, digits = 4, caption = "Tabla completa de análisis de sensibilidad y submuestras (T13).") %>%
   kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 7.5)
 ```
 
 ```{r a5_flei}
-kable(res$replicacion_fleisman %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_HC1 = se_hc1, EE_HAC = se_hac, R2 = r2, R2_aj = r2_adj),
+kable(res$replicacion_fleisman %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_OLS = se_ols, EE_White = se_hc1, R2 = r2, R2_aj = r2_adj),
       format = "latex", booktabs = TRUE, digits = 4, caption = "Réplica exacta de la ventana agregada de Fleisman (2025): 2005T1–2021T2.") %>%
   kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 8)
 ```
