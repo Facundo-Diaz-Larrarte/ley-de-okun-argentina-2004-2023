@@ -1,0 +1,263 @@
+---
+title: "Evaluación empírica de la Ley de Okun en Argentina (2004–2023): estimación agregada, asimetría y robustez"
+subtitle: "Ponencia — Taller de Integración y Alfabetización Académica II (211)"
+author:
+  - name: "Facundo Díaz Larrarte"
+  - name: "Alexis Eandi"
+  - name: "Tomás Reinoso"
+date: "2026-12-02"
+lang: es
+bibliography: references.bib
+csl: apa.csl
+format:
+  pdf:
+    documentclass: article
+    pdf-engine: pdflatex
+    number-sections: true
+    toc: false
+    fontsize: 10.5pt
+    geometry:
+      - top=2.1cm
+      - bottom=2.1cm
+      - left=2.2cm
+      - right=2.2cm
+    fig-pos: "H"
+    tbl-pos: "H"
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \usepackage{float}
+        \usepackage{caption}
+        \captionsetup{font=small,labelfont=bf}
+        \setlength{\parskip}{4pt}
+        \setlength{\parindent}{0pt}
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup}
+#| include: false
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+res <- readRDS("../outputs/models/results_summary.rds")
+desc <- res$descriptivos
+stat <- res$estacionariedad
+mods <- res$modelos_principales
+asym <- res$asimetria
+diag <- res$diagnosticos
+rob  <- res$robustez
+flei <- res$replicacion_fleisman
+chow <- res$chow
+m4   <- res$modelo_dinamico_m4
+
+get_coef <- function(m, term) {
+  mods %>% filter(modelo == m, termino == term)
+}
+fmt <- function(x, d = 3) formatC(x, digits = d, format = "f", decimal.mark = ",")
+fmtp <- function(p) ifelse(p < 0.001, "< 0,001", fmt(p, 3))
+
+m1_g   <- get_coef("M1", "g_pib")
+m2a_g  <- get_coef("M2a", "g_pib")
+m2b_g  <- get_coef("M2b", "g_pib")
+m2b_c  <- get_coef("M2b", "d_covid")
+m2bd_g <- get_coef("M2b_desest", "g_pib_desest")
+m2bd_c <- get_coef("M2b_desest", "d_covid")
+m3_pos <- get_coef("M3", "g_pos_desest")
+m3_neg <- get_coef("M3", "g_neg_desest")
+m3_w   <- asym %>% filter(modelo == "M3 (PIB desest.)")
+```
+
+\begin{center}
+\vspace{0.1cm}
+\small\textbf{Universidad Nacional de Río Cuarto} · Facultad de Ciencias Económicas · Departamento de Economía\\
+Licenciatura en Economía (Plan 2021)\\
+\textit{Equipo docente (2024):} Mter. Jorge Luis Hernández (Prof. Responsable); Mter. Ana María Vianco, Esp. Marianela Gómez y Mter. Favio Nicolás D'ercole (Prof. Colaboradores)
+\end{center}
+
+# Resumen {.unnumbered}
+
+Este trabajo evalúa la relación empírica entre el crecimiento del producto interno bruto (PIB) real y la variación de la tasa de desocupación urbana en Argentina entre 2004 y 2023 (Ley de Okun). Siguiendo la especificación agregada en primeras diferencias trimestrales de @fleisman2025, complementada por el enfoque diagnóstico de @magarinos2018, se utilizan series oficiales del INDEC sin imputación en la muestra principal ($N = 76$ diferencias válidas en `2004T2–2023T4`, excluyendo el hueco `2015T4–2016T2`). Con inferencia heterocedástica y consistente con autocorrelación (HAC) calendarizada, el modelo principal con PIB desestacionalizado, controles estacionales y pulso COVID-19 (`2020T2`) estima una pendiente de Okun de **`r fmt(m2bd_g$estimacion, 3)`** ($\text{EE}_{\text{HAC}} = `r fmt(m2bd_g$se_hac, 3)`$, $p `r fmtp(m2bd_g$p_hac)`$, $R^2_{\text{aj}} = `r fmt(m2bd_g$r2_adj, 3)`$): un punto porcentual adicional de crecimiento trimestral se asocia, en promedio, con una caída de `r fmt(abs(m2bd_g$estimacion), 3)` puntos porcentuales en la desocupación. No se encuentra evidencia de asimetría cíclica ($p_{\text{Wald}} = `r fmt(m3_w$p_hac, 3)`$) ni de quiebre estructural en `2016T3` ($p = `r fmt(chow$p_hac, 3)`$). La magnitud modesta refleja rasgos estructurales como informalidad, autoempleo refugio y rigideces de ajuste laboral.
+
+**Palabras clave:** Ley de Okun, crecimiento económico, desocupación urbana, econometría de series temporales, Argentina.
+
+**Clasificación JEL:** E24, C22, J64.
+
+\newpage
+
+# Introducción y objetivos
+
+La relación entre el nivel de actividad económica y el desempleo constituye un eje central de la macroeconomía aplicada, pues condiciona la capacidad del crecimiento económico para absorber fuerza de trabajo y orienta el diseño de políticas de estabilización. En el caso argentino, el análisis de esta regularidad reviste particular interés debido a la sucesión de fases de expansión, estancamiento, choques externos, elevada informalidad laboral y discontinuidades estadísticas registradas durante las últimas dos décadas.
+
+Con ese propósito, el estudio adopta un diseño parsimonioso de Mínimos Cuadrados Ordinarios (MCO) en primeras diferencias trimestrales, replicando y adaptando el tramo agregado de @fleisman2025 con respaldo diagnóstico de @magarinos2018 sobre el período `2004–2023`. A diferencia de trabajos previos que interpolan los trimestres faltantes de la Encuesta Permanente de Hogares (EPH) o evalúan asimetrías sobre el crecimiento sin ajuste estacional, aquí se trabaja sobre observaciones efectivas sin imputación, se incorpora el PIB desestacionalizado para aislar las contracciones cíclicas genuinas y se emplea inferencia robusta a la heterocedasticidad y autocorrelación (HAC) respetando las distancias reales del calendario.
+
+Las preguntas de investigación que guían el estudio son: (1) ¿existe una asociación inversa estadísticamente significativa entre el crecimiento trimestral del PIB real y los cambios en la tasa de desocupación urbana argentina durante el período `2004–2023`?; y (2) ¿difiere la magnitud de dicha sensibilidad entre trimestres de expansión y de contracción económica? En coherencia con ello, el objetivo general es estimar y evaluar la relación de Okun agregada en Argentina. Los objetivos específicos comprenden: describir el comportamiento cíclico y estacional de ambas series; estimar la magnitud de la pendiente y su incertidumbre bajo inferencia robusta; verificar supuestos econométricos y sensibilidad ante datos faltantes, COVID-19 y submuestras; contrastar la hipótesis de asimetría; y comparar los hallazgos con antecedentes nacionales e internacionales debidamente armonizados. La hipótesis principal postula $\beta < 0$ frente a $H_0: \beta = 0$ (reportando también la prueba unilateral preespecificada $H_0: \beta \geq 0$), mientras que la hipótesis secundaria evalúa igualdad de pendientes entre fases expansivas y contractivas ($H_0: \beta_{\text{pos}} = \beta_{\text{neg}}$).
+
+# Marco macroeconómico
+
+En su formulación original para Estados Unidos (`1947T2–1960T4`), @okun1962 estableció una regularidad empírica —no una ley estructural ni una relación causal unidireccional— según la cual las desviaciones del producto respecto de su tendencia se asocian inversamente con variaciones en la tasa de desocupación. Aunque suele simplificarse como una regla proporcional, la relación entre producto y desempleo opera a través de múltiples márgenes de ajuste en la demanda y la oferta de trabajo [@porrasarena2023_handbook].
+
+Desde el punto de vista de la demanda laboral, una variación del producto real ($g_Y$) se traduce en cambios en el empleo ($g_N$) únicamente en la medida en que supere la suma del crecimiento de la productividad media por hora ($g_{LP}$) y de las horas trabajadas por ocupado ($g_H$). A su vez, para que el crecimiento del empleo reduzca la tasa de desocupación ($\Delta u < 0$), debe exceder la expansión de la fuerza de trabajo ($g_{LF}$). Combinando ambas identidades se obtiene la tasa de crecimiento normal o compatible con desempleo constante [@porrasarena2023_handbook]:
+
+$$g_Y^* = g_{LP} + g_H + g_{LF}, \qquad \Delta u_t \approx \beta \left(g_{Yt} - g_Y^*\right), \quad \text{con } \beta < 0.$$
+
+Esta descomposición explica por qué $|\beta|$ es sistemáticamente inferior a la unidad ($|\beta| < 1$). En el corto plazo, las empresas ajustan primero las horas trabajadas y retienen personal calificado ante caídas transitorias de demanda (*labor hoarding*) debido a costos de despido, búsqueda y capacitación. Por el lado de la oferta, las variaciones en la tasa de participación laboral —efecto del trabajador desalentado en recesiones o del trabajador adicional ante caídas del ingreso familiar— amortiguan el impacto cíclico sobre el desempleo abierto [@knotek2007; @porrasarena2023_handbook].
+
+En economías en desarrollo y en América Latina, la evidencia comparada muestra coeficientes sustancialmente menores en valor absoluto que en economías avanzadas: @ball2017 documentan valores cercanos a $-0,40$ en países desarrollados, mientras que síntesis posteriores ubican el promedio de economías en desarrollo en torno a $-0,20$ [@porrasarena2023_handbook]. La presencia de un sector informal amplio, el autoempleo de subsistencia o *empleo refugio*, la segmentación productiva y la falta de seguros de desempleo universales provocan que gran parte del ajuste cíclico se canalice vía precarización, caída de ingresos reales o subocupación antes que mediante aumentos proporcionales del desempleo abierto [@porrasarena2023_ilr]. Adicionalmente, el sentido de la regresión importa: como advierte la literatura metodológica, regresar $\Delta u_t$ sobre $g_t$ ($U$-dependiente) no equivale estadísticamente a invertir la pendiente de regresar $g_t$ sobre $\Delta u_t$ ($Y$-dependiente) [@porrasarena2023_handbook].
+
+# Antecedentes empíricos
+
+La Tabla 1 sintetiza los antecedentes empíricos primarios verificados para Argentina y América Latina, armonizando frecuencia, escala de variables y especificación para evitar comparaciones inválidas.
+
+```{r t1_antecedentes}
+ant <- tibble::tribble(
+  ~Estudio, ~Ámbito_Muestra, ~Frecuencia, ~Método_Escala, ~Coeficiente, ~Hallazgos_y_límites,
+  "Fleisman (2025)", "Argentina, 2005T1–2021T2 (N=66)", "Trimestral", "MCO + dummies T2–T4, EE HC (decimal)", "-0,107*** (EE 0,025)", "R²=0,527; imputa EPH 2015T3–2016T1 (MA 4T); bug tsset en DF/DW; sin Wald en asimetría",
+  "Magariños (2018)", "Argentina, 1980S1–2013S1 (N=66)", "Semestral", "MCO FD, EE HC (p.p. sobre %)", "-0,16*** (80–91, 03–13); -0,34 (92–02)", "R²=0,73; FD pasa Durbin (p=0,66); brechas HP y tendencia sufren autocorrelación",
+  "Zanin (2019/2021)", "Argentina y 5 AL, 1995–2017", "Anual", "MCO y GME, bootstrap (p.p. sobre %)", "-0,300*** (IC95: -0,390; -0,193)", "R²=0,618; umbral 1,7%; sin dinámicas ni asimetría; JB p=0,010",
+  "Gulli (s.f. [ca. 2005])", "Argentina, 1974S1–2002S1 (N=55)", "Semestral", "MCO estático y VECM (p.p. sobre %)", "-0,189*** (EE 0,030)", "R² impl.=0,426; MCO sin controles ni diagnósticos residuales",
+  "Fernández y Simes (s.f.)", "Posadas / Misiones, 1980–1999 (N=19)", "Anual", "MCO estático no lineal (decimal)", "-0,155* a -0,304***", "N muy pequeño; desajuste Posadas/PBG Misiones; sin diagnósticos",
+  "Ball et al. (2017)", "20 avanzadas, 1980–2011", "Anual / Trim.", "MCO brechas y FD (p.p. sobre %)", "Media -0,40 (-0,14 a -0,85)", "Referencia OCDE; heterogeneidad ligada a instituciones laborales"
+)
+kable(ant, format = "latex", booktabs = TRUE, caption = "Síntesis de antecedentes empíricos verificados (todos en especificación U-dependiente).",
+      col.names = c("Estudio", "Ámbito y muestra", "Frecuencia", "Método y escala", "Coeficiente", "Notas y limitaciones")) %>%
+  kable_styling(latex_options = c("hold_position"), font_size = 7.8) %>%
+  column_spec(1, width = "2.1cm") %>%
+  column_spec(2, width = "2.5cm") %>%
+  column_spec(3, width = "1.4cm") %>%
+  column_spec(4, width = "2.6cm") %>%
+  column_spec(5, width = "2.3cm") %>%
+  column_spec(6, width = "4.2cm")
+```
+
+Dos lecciones emergen de esta comparación. Primero, en frecuencias anuales o semestrales [@zanin2021; @gulli_sf; @magarinos2018; @fernandez_simes_sf] las pendientes tienden a ser mayores en magnitud ($-0,16$ a $-0,30$) que en frecuencia trimestral contemporánea [@fleisman2025, $-0,107$], pues los períodos más largos absorben ajustes intraanuales del empleo (si bien el antecedente subnacional de @fernandez_simes_sf para Posadas exhibe limitaciones severas por $N=19$). Segundo, @porrasarena2023_meta muestran mediante metarregresión que las características del mercado laboral explican la mayor parte de la heterogeneidad entre estimaciones, seguidas por decisiones metodológicas como la frecuencia, la cobertura geográfica y el tratamiento de choques excepcionales como el COVID-19.
+
+# Datos y metodología
+
+Se utilizan exclusivamente fuentes oficiales del INDEC [@indec2016_cuentas; @indec2026_pib; @indec2026_eph]: (i) el PIB real trimestral a precios constantes de 2004 (millones de ARS), en sus series **original** (`Cuadro 1`) y **desestacionalizada**; y (ii) la tasa de desocupación abierta urbana de la Encuesta Permanente de Hogares (EPH) Continua (`0–100`%), obtenida de la serie trimestral histórica oficial de la Subsecretaría de Programación Macroeconómica y validada contra el `Cuadro 1.8` publicado por el INDEC en los 31 trimestres de solapamiento `2016T2–2023T4` (discrepancia máxima de `0,042` p.p., atribuible únicamente al redondeo a un decimal del cuadro publicado).
+
+La auditoría de cobertura y notas metodológicas oficiales [@indec2016_eph_anexo; @indec2019_eph_nota; @indec2020_eph_covid] documenta cuatro discontinuidades relevantes: (a) la ampliación de la EPH de 28 a 31 aglomerados urbanos a partir de `2006T3`; (b) las reservas estadísticas oficiales sobre la EPH entre `2007T2` y `2015T4` bajo emergencia estadística (Decreto 55/2016), con aumento de la no respuesta del 23,4% al 30,8%; (c) la ausencia de datos oficiales en `2015T4` y `2016T1` (`2015T3` figura publicado en `5,9%`, mientras la EPH se reanuda en `2016T2` con `9,3%`); y (d) el paso excepcional a relevamiento telefónico durante el aislamiento social de `2020T2`, con ajustes por *propensity score* y advertencias de calidad en 15 aglomerados. Por lo tanto, la EPH representa población urbana cubierta y no el total nacional rural.
+
+De manera preespecificada (antes de estimar cualquier modelo), se fijó la muestra `2004T1–2023T4` (80 niveles; `2004T2–2023T4` = 79 diferencias candidatas), excluyendo 2003 (anterior a la base 2004 del PIB) y `2024–2026` por alcance. En la muestra principal se emplean **únicamente datos observados sin imputación**, excluyendo `2015T4`, `2016T1` y la diferencia `2016T2` para no unir trimestres no consecutivos, lo que arroja **$N = 76$** observaciones válidas. Las variables transformadas son $g_t = 100 \times (\text{PIB}_t / \text{PIB}_{t-1} - 1)$ (en `%`) y $\Delta u_t = u_t - u_{t-1}$ (en puntos porcentuales, `p.p.`).
+
+Siguiendo el protocolo econométrico adoptado y adaptando a @fleisman2025, se estiman por MCO cinco especificaciones centrales sobre la muestra común ($N = 76$):
+\begin{align*}
+\text{M1:} \quad & \Delta u_t = \alpha + \beta g_t + \varepsilon_t \\
+\text{M2a:} \quad & \Delta u_t = \alpha + \beta g_t + \sum_{j=2}^{4} \gamma_j D_{jt} + \varepsilon_t \\
+\text{M2b:} \quad & \Delta u_t = \alpha + \beta g_t + \sum_{j=2}^{4} \gamma_j D_{jt} + \delta D^{\text{COVID}}_t + \varepsilon_t \\
+\text{M2b}_{\text{desest}}\text{:} \quad & \Delta u_t = \alpha + \beta g^{\text{desest}}_t + \sum_{j=2}^{4} \gamma_j D_{jt} + \delta D^{\text{COVID}}_t + \varepsilon_t \\
+\text{M3:} \quad & \Delta u_t = \alpha + \beta_{\text{pos}} g^{\text{desest},+}_t + \beta_{\text{neg}} g^{\text{desest},-}_t + \sum_{j=2}^{4} \gamma_j D_{jt} + \delta D^{\text{COVID}}_t + \varepsilon_t
+\end{align*}
+donde $D_{jt}$ son dummies trimestrales (`T1` como categoría base), $D^{\text{COVID}}_t = 1$ en `2020T2`, $g^{\text{desest},+}_t = \max(g^{\text{desest}}_t, 0)$ y $g^{\text{desest},-}_t = \min(g^{\text{desest}}_t, 0)$. Para `M3` se prioriza el PIB desestacionalizado porque las caídas estacionales regulares de la serie original (en particular en `T3`, tras el pico agrícola de `T2`) clasificarían trimestres estacionales normales como contracciones cíclicas. La inferencia se realiza mediante errores estándar robustos `HC1` (dado que la variable ficticia de `2020T2` es un pulso con apalancamiento $h_i=1$ que indetermina `HC3`) y una matriz **HAC Newey–West calendarizada ($L=4$, kernel de Bartlett)** [@newey1987] programada para asignar peso nulo cuando la distancia real en el calendario excede $L$ trimestres, evitando tratar `2015T3` y `2016T3` como adyacentes.
+
+# Análisis descriptivo y exploratorio
+
+La Tabla 2 resume las variables en la muestra observada (`N = 76`). La tasa de desocupación promedia `8,54%` (rango `5,70%–14,65%`) con variación trimestral promedio de `-0,16 p.p.` y desvío estándar de `0,84 p.p.`, alcanzando su salto máximo en `2020T2` (`+2,70 p.p.`). El PIB real original exhibe una fuerte amplitud estacional en su crecimiento trimestral (`DE = 7,96%`, rango `-11,51%` a `+19,97%`), frente a una volatilidad cíclica mucho más acotada en la serie desestacionalizada (`DE = 2,95%`, mínimo `-14,48%` en `2020T2` y rebote máximo `+10,96%` en `2020T3`).
+
+```{r t2_descriptivos}
+d_tbl <- desc %>%
+  filter(grupo == "Muestra observada (2004T2-2023T4)") %>%
+  mutate(variable = recode(variable,
+    pib_real = "PIB real original (mill. ARS 2004)",
+    pib_desest = "PIB real desest. (mill. ARS 2004)",
+    desempleo = "Desocupación urbana EPH (%)",
+    g_pib = "Crec. PIB original (% trim.)",
+    g_pib_desest = "Crec. PIB desest. (% trim.)",
+    delta_u = "Cambio desocupación (p.p. trim.)"
+  )) %>%
+  select(Variable = variable, N = n, Media = media, DE = de, Mín = min, Mediana = mediana, Máx = max)
+
+kable(d_tbl, format = "latex", booktabs = TRUE, digits = 2, format.args = list(decimal.mark = ",", big.mark = "."),
+      caption = "Estadísticos descriptivos de la muestra observada (2004T2–2023T4, N = 76).") %>%
+  kable_styling(latex_options = c("hold_position"), font_size = 8.5)
+```
+
+La Figura 1 ilustra la trayectoria en niveles de ambas series junto con las discontinuidades institucionales del período. La Figura 2 muestra la relación de dispersión entre crecimiento y cambio en la desocupación: mientras el uso del PIB original sin controles estacionales aplana la nube de puntos por el componente estacional (`T2` expansivo y `T3` contractivo), el PIB desestacionalizado revela de forma nítida la pendiente negativa de Okun, tanto con el choque de `2020T2` como excluyéndolo.
+
+![Series trimestrales en niveles: PIB real (base 2004) y tasa de desocupación urbana (2004T1–2023T4).](../outputs/figures/fig1_series_niveles.pdf){width=94%}
+
+![Relación de dispersión entre crecimiento trimestral del PIB real y variación de la desocupación (2004T2–2023T4, N = 76).](../outputs/figures/fig3_dispersion_okun.pdf){width=94%}
+
+Las pruebas de raíz unitaria ADF y KPSS (detalladas en el Anexo Técnico, Tabla A3) muestran que los niveles logarítmicos del PIB y la tasa de desocupación en cada segmento contiguo (`2004T1–2015T3` y `2016T2–2023T4`) presentan comportamiento compatible con procesos $I(1)$, mientras que $g_t^{\text{desest}}$ y $\Delta u_t$ en ambos segmentos rechazan raíz unitaria al 5% en ADF y no rechazan estacionariedad en KPSS.
+
+# Resultados econométricos
+
+La Tabla 3 presenta las estimaciones principales sobre la muestra común observada ($N = 76$). En `M1`, la omisión de controles estacionales oscurece la relación de Okun ($\hat{\beta} = `r fmt(m1_g$estimacion, 3)`$, $p_{\text{HAC}} = `r fmt(m1_g$p_hac, 3)`$, $R^2_{\text{aj}} = `r fmt(m1_g$r2_adj, 3)`$). Al incorporar dummies trimestrales en `M2a` —adaptación directa de @fleisman2025 al período `2004–2023`—, el ajuste asciende a $R^2_{\text{aj}} = `r fmt(m2a_g$r2_adj, 3)`$ y la pendiente resulta negativa y significativa ($\hat{\beta} = `r fmt(m2a_g$estimacion, 3)`$, $\text{EE}_{\text{HAC}} = `r fmt(m2a_g$se_hac, 3)`$, $p = `r fmt(m2a_g$p_hac, 3)`$). Al controlar el pulso extraordinario de `2020T2` en `M2b` ($\hat{\delta}_{\text{COVID}} = `r fmt(m2b_c$estimacion, 3)`$ p.p., $p `r fmtp(m2b_c$p_hac)`$), la pendiente sobre $g_t$ original se atenúa a $`r fmt(m2b_g$estimacion, 3)`$ ($\text{EE}_{\text{HAC}} = `r fmt(m2b_g$se_hac, 3)`$, $p = `r fmt(m2b_g$p_hac, 3)`$).
+
+```{r t3_modelos}
+row_m <- function(m, var, label) {
+  r <- get_coef(m, var)
+  tibble::tibble(
+    Modelo = label,
+    Pendiente = fmt(r$estimacion, 3),
+    EE_HC1 = fmt(r$se_hc1, 3),
+    EE_HAC = fmt(r$se_hac, 3),
+    IC95_HAC = paste0("[", fmt(r$ic95_hac_inf, 3), "; ", fmt(r$ic95_hac_sup, 3), "]"),
+    p_HAC = fmtp(r$p_hac),
+    R2_aj = fmt(r$r2_adj, 3),
+    N = r$n
+  )
+}
+
+t_mod <- bind_rows(
+  row_m("M1", "g_pib", "M1: Sin controles (PIB orig.)"),
+  row_m("M2a", "g_pib", "M2a: Estacional (PIB orig.)"),
+  row_m("M2b", "g_pib", "M2b: Estacional + COVID (PIB orig.)"),
+  row_m("M2b_desest", "g_pib_desest", "M2b (desest.): Estacional + COVID (PIB desest.)"),
+  row_m("M3", "g_pos_desest", "M3: Asimetría — Expansión (g desest. >= 0)"),
+  row_m("M3", "g_neg_desest", "M3: Asimetría — Contracción (g desest. < 0)")
+)
+
+kable(t_mod, format = "latex", booktabs = TRUE,
+      caption = "Estimaciones principales de la Ley de Okun en Argentina (2004T2–2023T4, muestra común N = 76).",
+      col.names = c("Modelo / variable", "Est.", "EE HC1", "EE HAC", "IC 95% (HAC)", "p (HAC)", "R² aj.", "N")) %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 8.5)
+```
+
+El modelo principal seleccionado, $\text{M2b}_{\text{desest}}$, arroja $\hat{\beta} = `r fmt(m2bd_g$estimacion, 3)`$ ($\text{EE}_{\text{HAC}} = `r fmt(m2bd_g$se_hac, 3)`$, IC 95% HAC $[`r fmt(m2bd_g$ic95_hac_inf, 3)`; `r fmt(m2bd_g$ic95_hac_sup, 3)`]$, $p_{\text{bilateral}} `r fmtp(m2bd_g$p_hac)`$, $p_{\text{unilateral}} `r fmtp(m2bd_g$p_unilateral_neg_hac)`$) con el mayor poder explicativo estático ($R^2_{\text{aj}} = `r fmt(m2bd_g$r2_adj, 3)`$). En términos económicos, **un punto porcentual adicional de crecimiento trimestral desestacionalizado del PIB real se asocia con una reducción de `r fmt(abs(m2bd_g$estimacion), 3)` puntos porcentuales en la tasa de desocupación**, *ceteris paribus*. Se rechaza con claridad $H_0: \beta = 0$ (y $H_0: \beta \geq 0$) en favor de una relación inversa significativa. Como advertencia interpretativa, el cociente $-\hat{\alpha}/\hat{\beta}$ en $\text{M2b}_{\text{desest}}$ refleja el umbral condicionado al trimestre base `T1` (estacionalmente contractivo para el empleo); evaluado en el promedio estacional anual de las dummies, el umbral trimestral implícito compatible con $\Delta u = 0$ es cercano a cero y sujeto a incertidumbre muestral, por lo que no debe confundirse con la regla aritmética $1/|\hat{\beta}|$ de crecimiento adicional necesario para reducir en un punto la desocupación.
+
+En cuanto a la hipótesis secundaria de asimetría (`M3`), las pendientes estimadas resultan muy próximas entre sí: $\hat{\beta}_{\text{pos}} = `r fmt(m3_pos$estimacion, 3)`$ ($p `r fmtp(m3_pos$p_hac)`$) en expansiones y $\hat{\beta}_{\text{neg}} = `r fmt(m3_neg$estimacion, 3)`$ ($p `r fmtp(m3_neg$p_hac)`$) en contracciones. La prueba de Wald robusta no rechaza la igualdad de pendientes ($F_{\text{HAC}} = `r fmt(m3_w$f_hac, 3)`$, $p = `r fmt(m3_w$p_hac, 3)`$), resultado consistente con el hallazgo de simetría de @fleisman2025, aunque aquí verificado manteniendo los controles estacionales y evitando la pérdida de ajuste que afectaba a su Tabla 2.
+
+# Diagnósticos y análisis de sensibilidad
+
+La Tabla 4 resume las pruebas diagnósticas calendarizadas (sin unir trimestres separados por el hueco `2015T4–2016T2`). Mientras `M1` falla autocorrelación de orden 4 (`p < 0,001`) y normalidad (`p = 0,009`), y `M2a` presenta colinealidad moderada entre $g_t$ original y las dummies trimestrales ($\text{VIF máx} = `r fmt(diag$max_vif[diag$modelo=="M2a"], 2)`$) junto con RESET marginal (`p = 0,074`), **$\text{M2b}_{\text{desest}}$ supera todos los contrastes diagnósticos**: no se rechaza ausencia de autocorrelación en rezagos 1 y 4 (`p = 0,249` y `0,317`), homocedasticidad (`BP p = 0,168`), normalidad (`JB p = 0,811`) ni forma funcional (`RESET p = 0,625`), con colinealidad mínima ($\text{VIF máx} = `r fmt(diag$max_vif[diag$modelo=="M2b_desest"], 2)`$) y una única observación influyente por distancia de Cook. No obstante, conforme a buenas prácticas estadísticas, el no rechazo de estas pruebas nulas no demuestra el cumplimiento exacto de los supuestos.
+
+```{r t4_diagnosticos}
+t_diag <- diag %>%
+  mutate(modelo = recode(modelo, M2b_desest = "M2b (desest.)")) %>%
+  select(Modelo = modelo, BG1_p = bg1_p_full, BG4_p = bg4_p_full, BP_p = bp_p,
+         JB_p = jb_p, RESET_p = reset_p, VIF_max = max_vif, Cook_gt_4N = n_cook_gt_4n) %>%
+  mutate(across(c(BG1_p, BG4_p, BP_p, JB_p, RESET_p), ~ fmtp(.x)),
+         VIF_max = fmt(VIF_max, 2))
+
+kable(t_diag, format = "latex", booktabs = TRUE,
+      caption = "Diagnósticos residuales calendarizados (N = 76; p-valores reportados).",
+      col.names = c("Modelo", "BG(1) p", "BG(4) p", "BP p", "JB p", "RESET p", "VIF máx.", "Cook > 4/N")) %>%
+  kable_styling(latex_options = c("hold_position"), font_size = 8.5)
+```
+
+La Figura 3 sintetiza el análisis de sensibilidad. Los resultados muestran notable estabilidad:
+1. **Réplica exacta de @fleisman2025 (`2005T1–2021T2`, $N=66$):** aplicando la media móvil recursiva de cuatro trimestres sobre `2015T3–2016T1`, se obtiene $\hat{\beta} = `r fmt(flei$estimacion[1], 3)`$ ($\text{EE}_{\text{HC1}} = `r fmt(flei$se_hc1[1], 3)`$, $R^2 = `r fmt(flei$r2[1], 3)`$), coincidiendo hasta el tercer decimal con el `-0,107***` (`EE = 0,0252`, $R^2 = 0,527$) reportado por la autora.
+2. **Exclusión de COVID-19 y faltantes:** al excluir tanto `2020T2` como el rebote `2020T3` ($N=74$), la pendiente con PIB desestacionalizado pasa a `r fmt(rob$estimacion[rob$especificacion=="S1c: PIB desest. sin 2020T2-T3"], 3)` ($p `r fmtp(rob$p_hac[rob$especificacion=="S1c: PIB desest. sin 2020T2-T3"])`$). La imputación 4T sobre toda la muestra ($N=79$) arroja `-0,122`, y la exclusión adicional de `2015T3` ($N=75$) en `M2b` da `-0,062`.
+3. **Submuestras y quiebre estructural:** en la submuestra limpia `2016T3–2023T4` ($N=30$, sin huecos ni reservas 2007–2015), la pendiente con PIB desestacionalizado es `-0,115` ($p < 0,001$), y la prueba ex ante de Chow en `2016T3` no detecta quiebre estructural ($F_{\text{HAC}} = `r fmt(chow$f_hac, 3)`$, $p = `r fmt(chow$p_hac, 3)`$). En la submuestra homogénea de 31 aglomerados (`2006T4–2023T4`, $N=66$) resulta `-0,103`.
+4. **Dinámica opcional (`M4`):** al incorporar rezagos estrictamente calendarizados ($N=74$), los términos rezagados no son conjuntamente significativos al 5% ($p_{\text{Wald}} = `r fmt(m4$wald_dinamica_p[m4$modelo=="M4_desest (PIB desest.)"], 3)`$ en $\text{M4}_{\text{desest}}$), por lo que se mantiene la especificación estática $\text{M2b}_{\text{desest}}$ por parsimonia (el efecto acumulado de $\text{M4}_{\text{desest}}$ es `-0,126`, muy cercano al estático).
+
+![Sensibilidad del coeficiente de Okun ante especificaciones, tratamiento de faltantes, COVID-19 y submuestras.](../outputs/figures/fig5_robustez_coeficientes.pdf){width=86%}
+
+# Discusión, limitaciones y conclusiones
+
+La evidencia empírica confirma la vigencia estadística de una relación inversa entre el crecimiento del PIB real y los cambios en la tasa de desocupación urbana argentina en el período `2004–2023`. Sin embargo, la magnitud estimada en frecuencia trimestral —en torno a **`-0,109 p.p.`** por cada punto porcentual de crecimiento desestacionalizado en $\text{M2b}_{\text{desest}}$ (y **`-0,060`** a **`-0,094`** con PIB original)— es moderada frente a los estándares de economías desarrolladas (`-0,40` en @ball2017) y coherente con el `-0,107` hallado por @fleisman2025 para `2005–2021`. También resulta consistente con estimaciones semestrales y anuales más altas para Argentina en períodos previos —como `-0,16` en @magarinos2018 (`1980–1991` y `2003–2013`), `-0,189` en @gulli_sf (`1974–2002`) y `-0,300` anual en @zanin2021 (`1995–2017`)—, dado que horizontes temporales más amplios acumulan ajustes rezagados de contratación y salida del empleo.
+
+En términos macroeconómicos, una respuesta acotada del desempleo abierto ante fluctuaciones del PIB es esperable en un mercado laboral con alta informalidad, peso del autoempleo refugio, costos de despido en el segmento formal, variaciones en las horas trabajadas y prociclicidad de la tasa de actividad [@porrasarena2023_ilr]. En recesiones, parte del ajuste laboral se absorbe mediante caída de horas, reducción de ingresos reales, subocupación o paso a la inactividad, lo que atenúa el salto de la desocupación abierta y explica por qué no se observa una asimetría estadísticamente significativa entre expansiones y contracciones.
+
+Deben destacarse cinco limitaciones metodológicas que impiden lecturas causales o mecánicas: (1) los estimadores MCO miden asociación contemporánea condicional y están sujetos a posible simultaneidad entre producto y empleo; (2) la EPH cubre aglomerados urbanos (28 hasta `2006T2` y 31 desde `2006T3`), no el total nacional rural; (3) el tramo `2007T2–2015T4` arrastra reservas metodológicas oficiales del INDEC y un hueco sin datos en `2015T4–2016T1`; (4) el choque de `2020T2` combinó una caída real de actividad con restricciones de movilidad y cambios operativos de encuesta que comprimieron la población económicamente activa; y (5) el análisis es estrictamente agregado y no descompone heterogeneidades sectoriales o regionales.
+
+En conclusión, se rechaza la hipótesis nula de ausencia de relación y se documenta una asociación inversa robusta, estable y aproximadamente simétrica, con una sensibilidad modesta cercana a `-0,11 p.p.` por punto de crecimiento trimestral. Futuras extensiones podrían profundizar en el margen de horas trabajadas, la informalidad laboral y la transición desde la inactividad utilizando microdatos de la EPH continua.
+
+# Referencias {.unnumbered}
+
+::: {#refs}
+:::

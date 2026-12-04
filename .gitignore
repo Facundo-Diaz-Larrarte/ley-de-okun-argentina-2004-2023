@@ -1,0 +1,23 @@
+# Third-party bibliography and original 2024 draft PDFs (excluded from public repo)
+sources/
+/*.pdf
+
+# Temporary QA renders and local execution logs with absolute paths
+outputs/logs/*.png
+outputs/logs/run_all.log
+
+# Quarto / LaTeX / R temporary artifacts
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.tex
+report/*.knit.md
+report/*_files/
+.Rhistory
+.RData
+.Rproj.user/
+*.tmp
+.DS_Store
+Thumbs.db
+*.~f1

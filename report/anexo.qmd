@@ -1,0 +1,119 @@
+---
+title: "Anexo Técnico y de Reproducibilidad: Ley de Okun en Argentina (2004–2023)"
+subtitle: "Taller de Integración y Alfabetización Académica II (211) — UNRC · Auditoría documental y trazabilidad"
+author:
+  - name: "Facundo Díaz Larrarte"
+  - name: "Alexis Eandi"
+  - name: "Tomás Reinoso"
+date: "2026-12-02"
+lang: es
+format:
+  pdf:
+    documentclass: article
+    pdf-engine: pdflatex
+    number-sections: true
+    toc: true
+    fontsize: 10pt
+    geometry:
+      - top=2.0cm
+      - bottom=2.0cm
+      - left=2.0cm
+      - right=2.0cm
+    fig-pos: "H"
+    tbl-pos: "H"
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \usepackage{float}
+        \setlength{\parskip}{3pt}
+        \setlength{\parindent}{0pt}
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup-anexo}
+#| include: false
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+res <- readRDS("../outputs/models/results_summary.rds")
+man <- read.csv("../data/metadata/sources_manifest.csv", stringsAsFactors = FALSE)
+diag_prev <- read.csv("../outputs/tables/diagnostico_borrador_2024.csv", stringsAsFactors = FALSE)
+bib_mat <- read.csv("../outputs/tables/matriz_bibliografica.csv", stringsAsFactors = FALSE)
+fmt <- function(x, d = 3) formatC(x, digits = d, format = "f", decimal.mark = ",")
+```
+
+# Recuperación del trabajo previo (2024) y devoluciones
+
+La Tabla A1 resume la auditoría página por página del borrador de noviembre de 2024 (incluidas las 18 anotaciones ocultas de revisión `MG`) y de las salidas parciales en `tia 2.pdf`. Adicionalmente, el archivo `Ley de Okun en Argentina y Estudios Comparados.pdf` fue identificado como una síntesis secundaria generada por IA (con etiquetas `[cite:]` residuales, error algebraico sobre el intercepto y citas cruzadas erróneas), por lo que fue descartado como fuente citable.
+
+```{r a1_recup}
+kable(diag_prev %>% select(Doc = documento, Pág = pagina, Acción = accion, Hallazgo = hallazgo_o_comentario, Tratamiento = tratamiento_en_informe_2026),
+      format = "latex", booktabs = TRUE, caption = "Matriz de recuperación del borrador 2024 y salidas previas (T01).") %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 7.5)
+```
+
+# Manifiesto de fuentes oficiales y validación EPH
+
+Todos los insumos oficiales fueron descargados directamente de portales del INDEC y Datos Abiertos (`sspm`) el 2 de diciembre de 2026 y conservados sin alteración en `data/raw/`. La validación cruzada entre `sspm_indec_eph_continua_2003_2026.csv` y `Cuadro 1.8` de `indec_eph_cuadros_2016_2026.xls` en los 31 trimestres de solapamiento (`2016T2–2023T4`) arrojó una diferencia máxima de `r fmt(max(res$eph_overlap$diff_abs), 4)` p.p.
+
+```{r a2_manif}
+kable(man %>% mutate(sha256_corto = substr(sha256, 1, 16)) %>% select(Archivo = archivo, Bytes = bytes, SHA256_prefijo = sha256_corto, Descripcion = descripcion),
+      format = "latex", booktabs = TRUE, caption = "Manifiesto de archivos oficiales descargados (hashes SHA256 completos en data/metadata/sources_manifest.csv).") %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 7.5)
+```
+
+# Estacionariedad y exploración adicional
+
+```{r a3_stat}
+st_tbl <- res$estacionariedad %>%
+  select(Variable = variable, Segmento = segmento, N = n, ADF_det = adf_deterministico,
+         Lag = adf_rezagos_bic, ADF_stat = adf_estadistico, ADF_5pct = adf_vc_5pct,
+         KPSS_stat = kpss_estadistico, KPSS_5pct = kpss_vc_5pct, Conclusión_ADF = adf_conclusion)
+kable(st_tbl, format = "latex", booktabs = TRUE, digits = 3,
+      caption = "Pruebas de raíz unitaria ADF y KPSS por segmentos contiguos (T10).") %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 7.5)
+```
+
+![Variaciones trimestrales del PIB real y de la tasa de desocupación (2004T2–2023T4).](../outputs/figures/fig2_diferencias_temporales.pdf){width=90%}
+
+![Perfil estacional por trimestre y dispersión asimétrica con PIB desestacionalizado.](../outputs/figures/fig4_estacionalidad_asimetria.pdf){width=90%}
+
+![Función de autocorrelación (ACF) en segmentos contiguos del calendario.](../outputs/figures/fig_acf_pacf.pdf){width=90%}
+
+# Diagnósticos residuales, sensibilidad, réplica Fleisman y dinámica M4
+
+![Gráficos diagnósticos de residuos para el modelo principal M2b_desest.](../outputs/figures/fig_diagnosticos_residuos.pdf){width=90%}
+
+```{r a4_rob}
+kable(res$robustez %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_HC1 = se_hc1, EE_HAC = se_hac, p_HAC = p_hac, R2_aj = r2_adj),
+      format = "latex", booktabs = TRUE, digits = 4, caption = "Tabla completa de análisis de sensibilidad y submuestras (T13).") %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 7.5)
+```
+
+```{r a5_flei}
+kable(res$replicacion_fleisman %>% select(Especificación = especificacion, N = n, Est = estimacion, EE_HC1 = se_hc1, EE_HAC = se_hac, R2 = r2, R2_aj = r2_adj),
+      format = "latex", booktabs = TRUE, digits = 4, caption = "Réplica exacta de la ventana agregada de Fleisman (2025): 2005T1–2021T2.") %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 8)
+```
+
+```{r a6_m4}
+kable(res$modelo_dinamico_m4 %>% select(Modelo = modelo, N = n, Beta0 = beta0_inmediato, Beta1_lag = beta1_rezago_g, Phi_du_lag = phi_rezago_du, Acumulado = efecto_acumulado, Wald_din_p = wald_dinamica_p, R2_aj = r2_adj),
+      format = "latex", booktabs = TRUE, digits = 4, caption = "Evaluación del modelo dinámico ARDL(1,1) M4 con rezagos estrictamente calendarizados (T14).") %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 8)
+```
+
+# Matriz bibliográfica verificada y entorno de ejecución
+
+```{r a7_bib}
+kable(bib_mat %>% select(ID = id, Autor = autor, Año = anio, Muestra = muestra, Frecuencia = frecuencia, Coeficiente = coeficiente_signo),
+      format = "latex", booktabs = TRUE, caption = "Resumen de la matriz bibliográfica verificada (detalle completo en outputs/tables/matriz_bibliografica.csv).") %>%
+  kable_styling(latex_options = c("scale_down", "hold_position"), font_size = 7.5)
+```
+
+```{r session-info}
+cat(paste(readLines("../outputs/logs/sessionInfo.txt"), collapse = "\n"))
+```
