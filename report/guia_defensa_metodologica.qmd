@@ -58,6 +58,7 @@ ovlp_max <- max(ovlp$diff_abs)
 
 diag_m2bd <- res$diagnosticos %>% filter(modelo == "M2b_desest")
 diag_m2b  <- res$diagnosticos %>% filter(modelo == "M2b")
+diag_m2a  <- res$diagnosticos %>% filter(modelo == "M2a")
 m2bd_c  <- get_coef("M2b_desest", "(Intercept)")
 m2bd_t2 <- get_coef("M2b_desest", "trim_fT2")
 m2bd_t3 <- get_coef("M2b_desest", "trim_fT3")
@@ -110,6 +111,31 @@ Cada autor o documento cumple un papel concreto en el trabajo:
 - **@zanin2021**, **@gulli_sf** y **@fernandez_simes_sf** nos dan referencias previas de Argentina y América Latina para comparar órdenes de magnitud, teniendo en cuenta que los estudios con datos anuales suelen dar coeficientes más grandes porque acumulan ajustes de todo el año.
 - **@ball2017**, **@knotek2007** y **@porrasarena2023_handbook** [@porrasarena2023_ilr] aportan la referencia internacional y explican por qué en economías como la argentina, con mucha informalidad y autoempleo, el desempleo abierto reacciona menos que en países desarrollados.
 - **Las notas técnicas del INDEC** [@indec2016_eph_anexo; @indec2019_eph_nota; @indec2020_eph_covid] respaldan oficialmente cómo tratamos el hueco de 2015-2016, los cambios de cobertura de la EPH y la encuesta telefónica durante la pandemia.
+
+### Comparación a fondo con nuestros dos antecedentes principales: Fleisman (2025) y Magariños (2018)
+
+**¿Llegan a la misma conclusión?** Sí. En los tres estudios la Ley de Okun se cumple en Argentina (existe una relación negativa y estadísticamente significativa entre crecimiento del PIB y cambio del desempleo), pero con una sensibilidad moderada frente al `-0,40` habitual de economías desarrolladas.
+
+**@fleisman2025 (Tesis de Maestría, Universidad Torcuato Di Tella):**
+
+- **Qué hizo y qué encontró:** analizó Argentina en frecuencia trimestral (`2005T1-2021T2`, `N = 66`) usando MCO con dummies trimestrales y errores robustos de White, además de desagregar por ramas de actividad. A nivel agregado encontró `-0,107` (casi idéntico a nuestro `` `r fmt(m2bd_g$estimacion, 3)` ``) y tampoco halló asimetría entre expansiones y contracciones.
+- **Para qué nos sirvió:** fue nuestra base metodológica de partida y nos permitió validar la construcción de datos replicando su ventana exacta (`-0,107`).
+- **En qué se diferencia y qué mejoramos:**
+  1. **Ventana más larga:** su tesis llega hasta mediados de 2021 (`N = 66`); nuestro trabajo cubre 20 años completos (`2004-2023`, `N = 76` cambios reales).
+  2. **Sin imputación en el modelo principal:** Fleisman rellenó el hueco `2015T3-2016T1` con una media móvil; nosotros respetamos el hueco oficial `2015T4-2016T1` sin inventar datos y dejamos su imputación solo como prueba de sensibilidad.
+  3. **PIB desestacionalizado y `D_COVID` (bajan la colinealidad):** ella trabajó con PIB original y sin dummy para `2020T2`. Con PIB original el VIF máximo subía a `` `r fmt(diag_m2a$max_vif, 2)` `` en `M2a` y `` `r fmt(diag_m2b$max_vif, 2)` `` en `M2b`, porque los saltos estacionales del PIB original se superponían con `D_T2` y `D_T3`. Al pasar al PIB desestacionalizado y sumar `D_COVID` en `M2b_desest`, **el VIF bajó a `` `r fmt(diag_m2bd$max_vif, 2)` ``** y el modelo superó el test de heterocedasticidad de White (`p =` `` `r fmt(diag_m2bd$white_p, 3)` ``).
+  4. **Asimetría bien especificada:** en su tabla de asimetría quitó las dummies trimestrales (su $R^2$ cayó de `0,527` a `0,024`), clasificó recesiones sobre el PIB sin desestacionalizar y no reportó un test de Wald. Nosotros mantuvimos las dummies, usamos PIB desestacionalizado y aplicamos Wald formal.
+  5. **Alcance agregado:** ella también estimó efectos por sector económico; nuestro estudio se concentra en el agregado nacional urbano.
+
+**@magarinos2018 (Trabajo de grado, Universidad Nacional del Sur):**
+
+- **Qué hizo y qué encontró:** estudió Argentina en datos semestrales (`1980S1-2013S1`, `N = 66`) comparando primeras diferencias, brechas (filtro HP) y tendencia con MCO y errores de White. En primeras diferencias obtuvo `-0,16` para `1980-1991` y `2003-2013` (y `-0,34` durante la convertibilidad `1992-2002`).
+- **Para qué nos sirvió:** demostró que solo el modelo en primeras diferencias supera la prueba de autocorrelación (las brechas y tendencias fallan) y advirtió explícitamente sobre las reservas estadísticas del INDEC entre `2007` y `2015`.
+- **En qué se diferencia del nuestro:**
+  1. **Frecuencia semestral y período anterior:** trabaja en semestres entre `1980` y `2013`; como un semestre acumula más ajustes laborales que un trimestre, su `-0,16` es algo mayor en magnitud que nuestro `-0,11` trimestral.
+  2. **Empalmes y controles:** tuvo que empalmar la vieja EPH puntual con la EPH Continua y usar PIB base 1993 con dummies de crisis históricas (`1995`, `1992-2002`, cambio de EPH `2003`), sin dummies estacionales ni pandemia. Nosotros trabajamos con series homogéneas `2004-2023` (PIB base 2004 y EPH Continua) controlando estacionalidad trimestral y `2020T2`.
+
+**En una frase:** llegamos a la misma conclusión que ambos (la Ley de Okun se cumple en Argentina con una sensibilidad baja), replicamos casi al milésimo el `-0,107` de Fleisman, tomamos de Magariños el respaldo para usar primeras diferencias y actualizamos la estimación a `2004-2023` sin imputar huecos, con PIB desestacionalizado y controlando la pandemia.
 
 ## El resultado
 
